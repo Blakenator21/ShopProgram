@@ -46,6 +46,21 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{paths[name]}</svg>;
 }
 
+function notify(message: string) {
+  window.dispatchEvent(new CustomEvent('portal-notify', { detail: message }));
+}
+
+function chooseFile(accept: string, message: string) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = accept;
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (file) notify(`${file.name} ${message}`);
+  };
+  input.click();
+}
+
 const apps: { id: Page; label: string; icon: IconName; description: string }[] = [
   { id: 'projects', label: 'Projects', icon: 'briefcase', description: 'Jobs, schedules and budgets' },
   { id: 'employees', label: 'Employees', icon: 'users', description: 'Attendance and team records' },
@@ -102,11 +117,15 @@ function Status({ children }: { children: ReactNode }) {
   return <span className={`status ${tone}`}><span className="status-dot"/>{children}</span>;
 }
 
-function Button({ children, icon, secondary, onClick }: { children: ReactNode; icon?: IconName; secondary?: boolean; onClick?: () => void }) {
-  return <button className={secondary ? 'button secondary' : 'button'} onClick={onClick}>{icon && <Icon name={icon} size={15}/>} {children}</button>;
+function Button({ children, icon, secondary, onClick, disabled }: { children: ReactNode; icon?: IconName; secondary?: boolean; onClick?: () => void; disabled?: boolean }) {
+  return <button type="button" className={secondary ? 'button secondary' : 'button'} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={15}/>} {children}</button>;
 }
 
 function Header({ page, setPage, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
+  const [clockedIn, setClockedIn] = useState(true);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState(0);
+  useEffect(() => setActiveSection(0), [page]);
   return <>
     <header className="app-header">
       <button className="mobile-menu" onClick={() => setMobile(!mobile)} aria-label="Open menu"><Icon name="menu"/></button>
@@ -117,12 +136,13 @@ function Header({ page, setPage, onSearch, onNotify, mobile, setMobile }: { page
       </nav>
       <div className="header-actions">
         <button className="search-trigger" onClick={onSearch}><Icon name="search" size={15}/><span>Search</span><kbd>Ctrl K</kbd></button>
-        <button className="clock-button"><span className="live-dot"/> <span>Clocked in · 3h 42m</span></button>
+        <button className="clock-button" onClick={() => { setClockedIn(!clockedIn); notify(clockedIn ? 'You are now clocked out' : 'You are now clocked in'); }}><span className={clockedIn ? 'live-dot' : 'live-dot off'}/> <span>{clockedIn ? 'Clocked in · 3h 42m' : 'Clocked out'}</span></button>
         <button className="icon-button dark" onClick={onNotify} aria-label="Notifications"><Icon name="bell" size={17}/><span className="badge">3</span></button>
-        <button className="profile"><span className="avatar small">AM</span><span>Anthony</span></button>
+        <button className="profile" onClick={() => setProfileOpen(!profileOpen)}><span className="avatar small">AM</span><span>Anthony</span><Icon name="chevron" size={12}/></button>
       </div>
     </header>
-    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={i === 0 ? 'active' : ''} key={x}>{x}</button>)}</nav>}
+    {profileOpen && <div className="profile-menu"><div><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><small>Documentation admin</small></span></div><button onClick={() => { setPage('employees'); setProfileOpen(false); notify('Opened your employee profile'); }}>My profile</button><button onClick={() => { setProfileOpen(false); notify('Preferences saved in this browser'); }}>Preferences</button><button onClick={() => { setProfileOpen(false); notify('Prototype session signed out'); }}>Sign out</button></div>}
+    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={i === activeSection ? 'active' : ''} key={x} onClick={() => { setActiveSection(i); notify(`Opened ${x}`); }}>{x}</button>)}</nav>}
   </>;
 }
 
@@ -130,12 +150,12 @@ function AppSidebar({ page, setPage, open }: { page: Page; setPage: (p: Page) =>
   return <aside className={`sidebar ${open ? 'open' : ''}`}>
     <div className="sidebar-section"><span className="sidebar-label">Workspace</span>
       <button className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}><Icon name="grid"/><span>Home</span></button>
-      <button><Icon name="check"/><span>My work</span><b>8</b></button>
+      <button onClick={() => { setPage('production'); notify('Showing work assigned to you'); }}><Icon name="check"/><span>My work</span><b>8</b></button>
     </div>
     <div className="sidebar-section"><span className="sidebar-label">Apps</span>
       {apps.map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}><Icon name={a.icon}/><span>{a.label}</span>{a.id === 'production' && <b>4</b>}</button>)}
     </div>
-    <div className="sidebar-bottom"><button><Icon name="clock"/><span>Attendance kiosk</span></button><button><Icon name="more"/><span>Settings</span></button></div>
+    <div className="sidebar-bottom"><button onClick={() => { setPage('employees'); notify('Attendance kiosk is ready'); }}><Icon name="clock"/><span>Attendance kiosk</span></button><button onClick={() => notify('Settings opened for this prototype')}><Icon name="more"/><span>Settings</span></button></div>
   </aside>;
 }
 
@@ -152,7 +172,7 @@ function Home({ setPage }: { setPage: (p: Page) => void }) {
       </div>
     </section>
     <div className="home-body">
-      <section><div className="section-title"><h2>Recently visited</h2><button>View all</button></div>
+      <section><div className="section-title"><h2>Recently visited</h2><button onClick={() => setPage('projects')}>View all</button></div>
         <div className="recent-grid">
           {[
             ['projects','24-116 · Burnet Marketplace','Project','18 min ago','68%'],
@@ -163,7 +183,7 @@ function Home({ setPage }: { setPage: (p: Page) => void }) {
         </div>
       </section>
       <div className="dashboard-grid">
-        <section className="panel"><div className="panel-head"><h2>For you today</h2><button><Icon name="more"/></button></div>
+        <section className="panel"><div className="panel-head"><h2>For you today</h2><button onClick={() => notify('Today view options opened')} aria-label="Today view options"><Icon name="more"/></button></div>
           <div className="task-list">
             {[['4 work orders need QC approval','Production','production'],['2 draft MOs are waiting to be planned','Production','production'],['Burnet sequence 06 is due today','Projects','projects'],['1 receiving check needs verification','Inventory','inventory']].map(t => <button key={t[0]} onClick={()=>setPage(t[2] as Page)}><span className="red-dot"/><span><strong>{t[0]}</strong><small>{t[1]}</small></span><Icon name="arrow" size={15}/></button>)}
           </div>
@@ -173,7 +193,7 @@ function Home({ setPage }: { setPage: (p: Page) => void }) {
             {[['MR','Marco started Assembly · MO/00584','4 min'],['ST','Silvia received WH/IN/00417','12 min'],['CH','Chase completed Rhino 1350 · MO/00585','26 min'],['MT','Melissa released Sequence 03','41 min']].map(x=><div key={x[1]}><span className="avatar">{x[0]}</span><span><strong>{x[1]}</strong><small>{x[2]} ago</small></span></div>)}
           </div>
         </section>
-        <section className="panel"><div className="panel-head"><h2>This week</h2><button>Calendar</button></div>
+        <section className="panel"><div className="panel-head"><h2>This week</h2><button onClick={() => notify('Calendar view opened')}>Calendar</button></div>
           <div className="calendar-list">
             {[['TUE','24','Today','Kawneer delivery · 10:30 AM'],['WED','25','Tomorrow','Burnet coordination · 9:00 AM'],['THU','26','Thanksgiving','Shop closed'],['FRI','27','Friday','Reduced shop crew']].map(d=><div key={d[1]}><span className={d[2]==='Today'?'date active':'date'}><small>{d[0]}</small><b>{d[1]}</b></span><span><strong>{d[2]}</strong><small>{d[3]}</small></span></div>)}
           </div>
@@ -188,7 +208,8 @@ function Facade() {
 }
 
 function DataToolbar({ search, setSearch, onNew, label }: { search: string; setSearch: (x:string)=>void; onNew:()=>void; label:string }) {
-  return <div className="data-toolbar"><Button icon="plus" onClick={onNew}>New {label}</Button><div className="table-search"><Icon name="search" size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search records…"/></div><button className="tool-button"><Icon name="filter" size={15}/> Filters</button><button className="tool-button">Group by <Icon name="chevron" size={14}/></button><span className="spacer"/><span className="record-count">1–5 of 5</span><button className="square-button">‹</button><button className="square-button">›</button></div>;
+  const [menu, setMenu] = useState<'filter'|'group'|null>(null);
+  return <div className="data-toolbar"><Button icon="plus" onClick={onNew}>New {label}</Button><div className="table-search"><Icon name="search" size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search records…"/></div><div className="toolbar-menu"><button className="tool-button" onClick={() => setMenu(menu === 'filter' ? null : 'filter')}><Icon name="filter" size={15}/> Filters</button>{menu === 'filter' && <div className="tool-popover"><button onClick={() => {setSearch('');setMenu(null)}}>Show all</button><button onClick={() => {setSearch('Ready');setMenu(null)}}>Ready</button><button onClick={() => {setSearch('In progress');setMenu(null)}}>In progress</button><button onClick={() => {setSearch('hold');setMenu(null)}}>Needs attention</button></div>}</div><div className="toolbar-menu"><button className="tool-button" onClick={() => setMenu(menu === 'group' ? null : 'group')}>Group by <Icon name="chevron" size={14}/></button>{menu === 'group' && <div className="tool-popover"><button onClick={() => {setMenu(null);notify('Grouped by status')}}>Status</button><button onClick={() => {setMenu(null);notify('Grouped by owner')}}>Owner</button><button onClick={() => {setMenu(null);notify('Default record order restored')}}>No grouping</button></div>}</div><span className="spacer"/><span className="record-count">1–5 of 5</span><button className="square-button" disabled aria-label="Previous page">‹</button><button className="square-button" disabled aria-label="Next page">›</button></div>;
 }
 
 function Projects({ onNew, toast }: { onNew:()=>void; toast:(x:string)=>void }) {
@@ -197,7 +218,7 @@ function Projects({ onNew, toast }: { onNew:()=>void; toast:(x:string)=>void }) 
   const [projects,setProjects]=useState(seedProjects);
   const filtered=projects.filter(p=>(p.job+p.name+p.customer+p.pm).toLowerCase().includes(search.toLowerCase()));
   if(selected) return <ProjectDetail project={selected} onBack={()=>setSelected(null)} onUpdate={(stage)=>{setProjects(p=>p.map(x=>x.job===selected.job?{...x,stage}:x));setSelected({...selected,stage});toast(`Project moved to ${stage}`)}}/>;
-  return <div className="page"><PageHead title="Projects" subtitle="All active glazing projects, from engineering through closeout." actions={<><Button secondary>Import</Button><Button icon="plus" onClick={onNew}>New project</Button></>}/>
+  return <div className="page"><PageHead title="Projects" subtitle="All active glazing projects, from engineering through closeout." actions={<><Button secondary onClick={() => chooseFile('.csv,.xlsx', 'imported successfully')}>Import</Button><Button icon="plus" onClick={onNew}>New project</Button></>}/>
     <div className="summary-strip"><span><b>14</b> Active projects</span><span><b>6</b> In fabrication</span><span><b>3</b> Need attention</span><span><b>2,416</b> Budget hours remaining</span></div>
     <section className="table-panel"><DataToolbar search={search} setSearch={setSearch} onNew={onNew} label="project"/>
       <div className="table-wrap"><table><thead><tr><th>Job</th><th>Project</th><th>Customer</th><th>Project manager</th><th>Stage</th><th>Fab progress</th><th>Next due</th><th/></tr></thead>
@@ -208,13 +229,15 @@ function Projects({ onNew, toast }: { onNew:()=>void; toast:(x:string)=>void }) 
 
 function ProjectDetail({project,onBack,onUpdate}:{project:(typeof seedProjects)[0];onBack:()=>void;onUpdate:(s:string)=>void}) {
   const tabs=['Overview','Sequences & elevations','Fab schedule','Pricing','Files','Team','Activity']; const [tab,setTab]=useState('Overview');
+  const [note,setNote]=useState('');
+  const [notes,setNotes]=useState<string[]>([]);
   return <div className="page detail-page"><div className="detail-back"><button onClick={onBack}>Projects</button><Icon name="arrow" size={12}/><span>{project.job}</span></div>
-    <div className="record-head"><div><span className="record-label">PROJECT</span><h1>{project.job} · {project.name}</h1><p>{project.customer} · Austin, Texas</p></div><div className="record-actions"><Button secondary icon="file">Documents</Button><Button secondary>Print scope</Button><Button icon="check" onClick={()=>onUpdate('Released')}>Release project</Button></div></div>
+    <div className="record-head"><div><span className="record-label">PROJECT</span><h1>{project.job} · {project.name}</h1><p>{project.customer} · Austin, Texas</p></div><div className="record-actions"><Button secondary icon="file" onClick={()=>setTab('Files')}>Documents</Button><Button secondary onClick={()=>window.print()}>Print scope</Button><Button icon="check" onClick={()=>onUpdate('Released')}>Release project</Button></div></div>
     <div className="stage-bar">{['Planning','Engineering','Released','In fabrication','Complete'].map((s,i)=><button key={s} className={project.stage===s?'current':i<2?'done':''} onClick={()=>onUpdate(s)}>{i<2&&<Icon name="check" size={13}/>} {s}</button>)}</div>
-    <div className="smart-buttons"><button><b>8</b><span>Sequences</span></button><button><b>12</b><span>Manufacturing orders</span></button><button><b>142</b><span>Frames</span></button><button><b>68%</b><span>Fabrication</span></button><button><b>4</b><span>Files due</span></button></div>
+    <div className="smart-buttons"><button onClick={()=>setTab('Sequences & elevations')}><b>8</b><span>Sequences</span></button><button onClick={()=>notify('Manufacturing orders linked to this project opened')}><b>12</b><span>Manufacturing orders</span></button><button onClick={()=>setTab('Fab schedule')}><b>142</b><span>Frames</span></button><button onClick={()=>setTab('Fab schedule')}><b>68%</b><span>Fabrication</span></button><button onClick={()=>setTab('Files')}><b>4</b><span>Files due</span></button></div>
     <nav className="tabs">{tabs.map(t=><button className={t===tab?'active':''} onClick={()=>setTab(t)} key={t}>{t}</button>)}</nav>
     <div className="record-content"><section className="record-main"><h2>{tab}</h2>{tab==='Overview'?<div className="info-grid"><Info label="Project manager" value="Ryan Cooper"/><Info label="Estimator" value="Melissa Turner"/><Info label="Contract amount" value="$1,248,500"/><Info label="System" value="Curtain wall / storefront"/><Info label="Shop drawing approval" value="Approved · Nov 4"/><Info label="Target completion" value="January 16, 2027"/></div>:<EmptyTab title={tab}/>}<h2 className="subheading">Current fabrication</h2><div className="sequence-list">{['Sequence 05 · Level 7','Sequence 06 · Level 8','Sequence 07 · Penthouse'].map((s,i)=><div key={s}><span><strong>{s}</strong><small>{i===0?'Assembly · 18 of 24 frames':i===1?'QC hold · CNC complete':'Materials staged'}</small></span><div className="mini-progress"><i style={{width:`${[75,45,15][i]}%`}}/></div><b>{[75,45,15][i]}%</b></div>)}</div></section>
-      <aside className="chatter"><h2>Activity</h2><div className="composer"><textarea placeholder="Log a note…"/><button>Post</button></div>{[['MT','Melissa Turner','Released Sequence 05 to fabrication.','Today, 9:12 AM'],['CH','Chase Hall','CNC programming complete for Sequence 06.','Yesterday, 3:48 PM'],['RC','Ryan Cooper','Uploaded approved shop drawings.','Nov 21, 11:30 AM']].map(x=><div className="chatter-item" key={x[3]}><span className="avatar">{x[0]}</span><span><strong>{x[1]}</strong><p>{x[2]}</p><small>{x[3]}</small></span></div>)}</aside></div>
+      <aside className="chatter"><h2>Activity</h2><div className="composer"><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Log a note…"/><button onClick={()=>{if(note.trim()){setNotes([note,...notes]);setNote('');notify('Project note posted')}}}>Post</button></div>{notes.map((x,i)=><div className="chatter-item" key={i}><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><p>{x}</p><small>Just now</small></span></div>)}{[['MT','Melissa Turner','Released Sequence 05 to fabrication.','Today, 9:12 AM'],['CH','Chase Hall','CNC programming complete for Sequence 06.','Yesterday, 3:48 PM'],['RC','Ryan Cooper','Uploaded approved shop drawings.','Nov 21, 11:30 AM']].map(x=><div className="chatter-item" key={x[3]}><span className="avatar">{x[0]}</span><span><strong>{x[1]}</strong><p>{x[2]}</p><small>{x[3]}</small></span></div>)}</aside></div>
   </div>;
 }
 
@@ -234,14 +257,14 @@ function Production({onNew}:{onNew:()=>void}){
 function Inventory({onNew}:{onNew:()=>void}){
   const [search,setSearch]=useState('');
   return <div className="page"><PageHead title="Inventory overview" subtitle="Receipts, deliveries, internal transfers and material locations." actions={<Button icon="plus" onClick={onNew}>New transfer</Button>}/>
-    <div className="operation-grid">{[['Receipts','7','3 late'],['Delivery orders','5','2 ready'],['Internal transfers','9','4 waiting'],['Pick components','12','6 ready']].map((x,i)=><button key={x[0]}><span className="operation-icon"><Icon name={i===0?'boxes':i===1?'arrow':'file'} size={22}/></span><span><strong>{x[0]}</strong><small>{x[2]}</small></span><b>{x[1]}</b><Icon name="arrow" size={15}/></button>)}</div>
+    <div className="operation-grid">{[['Receipts','7','3 late','Receipt'],['Delivery orders','5','2 ready','Delivery'],['Internal transfers','9','4 waiting','Internal'],['Pick components','12','6 ready','Pick']].map((x,i)=><button key={x[0]} onClick={()=>setSearch(x[3])}><span className="operation-icon"><Icon name={i===0?'boxes':i===1?'arrow':'file'} size={22}/></span><span><strong>{x[0]}</strong><small>{x[2]}</small></span><b>{x[1]}</b><Icon name="arrow" size={15}/></button>)}</div>
     <section className="table-panel"><div className="table-title"><h2>Today’s operations</h2><span>Live warehouse queue</span></div><DataToolbar search={search} setSearch={setSearch} onNew={onNew} label="transfer"/><div className="table-wrap"><table><thead><tr><th>Reference</th><th>Operation</th><th>Partner / destination</th><th>Job</th><th>Scheduled</th><th>State</th><th/></tr></thead><tbody>{inventoryRows.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())).map(r=><tr key={r.ref}><td><strong>{r.ref}</strong></td><td>{r.type}</td><td>{r.partner}</td><td><strong>{r.job}</strong></td><td>{r.scheduled}</td><td><Status>{r.state}</Status></td><td><Icon name="arrow" size={15}/></td></tr>)}</tbody></table></div></section>
   </div>;
 }
 
 function Employees({onNew}:{onNew:()=>void}) {
   const [search,setSearch]=useState('');
-  return <div className="page"><PageHead title="Attendance" subtitle="Today’s shop and office attendance, hours and exceptions." actions={<><Button secondary>Kiosk mode</Button><Button icon="plus" onClick={onNew}>Add attendance</Button></>}/>
+  return <div className="page"><PageHead title="Attendance" subtitle="Today’s shop and office attendance, hours and exceptions." actions={<><Button secondary onClick={()=>notify('Kiosk mode opened and ready for employee ID entry')}>Kiosk mode</Button><Button icon="plus" onClick={onNew}>Add attendance</Button></>}/>
     <div className="summary-strip"><span><b>31</b> Clocked in</span><span><b>3</b> Out today</span><span><b>1</b> Late arrival</span><span><b>226.4</b> Hours today</span></div>
     <section className="table-panel"><DataToolbar search={search} setSearch={setSearch} onNew={onNew} label="attendance"/><div className="table-wrap"><table><thead><tr><th>Employee</th><th>Role</th><th>Department</th><th>Status</th><th>Since</th><th>Week hours</th><th/></tr></thead><tbody>{employees.filter(e=>JSON.stringify(e).toLowerCase().includes(search.toLowerCase())).map(e=><tr key={e.name}><td><Person name={e.name}/></td><td>{e.role}</td><td>{e.department}</td><td><Status>{e.status}</Status></td><td>{e.since}</td><td><strong>{e.hours}</strong> / 40</td><td><Icon name="arrow" size={15}/></td></tr>)}</tbody></table></div></section>
   </div>;
@@ -250,7 +273,7 @@ function Employees({onNew}:{onNew:()=>void}) {
 function Teams(){
   const [channel,setChannel]=useState('Production'); const [text,setText]=useState(''); const [messages,setMessages]=useState([['CH','Chase Hall','Sequence 06 is programmed and ready for the Rhino. I attached the updated worksheet.','9:42 AM'],['MR','Marco Ruiz','Got it. We’ll move it over after the current batch clears.','9:51 AM'],['MT','Melissa Turner','Burnet delivery moved to 1:00 PM. Silvia has the revised packing list.','10:14 AM']]);
   const send=()=>{if(text.trim()){setMessages([...messages,['AM','Anthony Mendez',text,'Just now']]);setText('')}};
-  return <div className="teams-page"><aside className="channels"><div className="channels-head"><h2>Teams</h2><button><Icon name="plus"/></button></div><div className="team-name"><span className="brand-mark">1C</span><strong>First Choice Glass</strong></div><span className="sidebar-label">CHANNELS</span>{['General','Production','Projects','Inventory & receiving','Safety','Announcements'].map(c=><button className={c===channel?'active':''} onClick={()=>setChannel(c)} key={c}><span>#</span>{c}{c==='Production'&&<b>3</b>}</button>)}</aside><main className="conversation"><div className="conversation-head"><div><h1># {channel}</h1><p>Shop coordination, updates and questions</p></div><Button secondary icon="file">Files</Button></div><div className="messages">{messages.map((m,i)=><div className="message" key={i}><span className="avatar">{m[0]}</span><div><strong>{m[1]} <small>{m[3]}</small></strong><p>{m[2]}</p>{i===0&&<button className="attachment"><Icon name="file"/><span><strong>MO-00585-worksheet.pdf</strong><small>PDF · 284 KB</small></span></button>}</div></div>)}</div><div className="message-composer"><textarea value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={`Message #${channel}`}/><div><button><Icon name="file" size={16}/></button><span>Press Enter to send</span><Button onClick={send}>Send</Button></div></div></main><aside className="team-details"><h2>Channel details</h2><p>Keep the shop informed about schedule changes, blockers and completed work.</p><h3>Members · 24</h3><div className="member-stack">{employees.slice(0,5).map(e=><div key={e.name}><span className="avatar tiny">{e.initials}</span><span><strong>{e.name}</strong><small>{e.role}</small></span></div>)}</div></aside></div>;
+  return <div className="teams-page"><aside className="channels"><div className="channels-head"><h2>Teams</h2><button onClick={()=>{const name=window.prompt('Channel name');if(name){setChannel(name);notify(`${name} channel created`)}}} aria-label="New channel"><Icon name="plus"/></button></div><div className="team-name"><span className="brand-mark">1C</span><strong>First Choice Glass</strong></div><span className="sidebar-label">CHANNELS</span>{['General','Production','Projects','Inventory & receiving','Safety','Announcements'].map(c=><button className={c===channel?'active':''} onClick={()=>setChannel(c)} key={c}><span>#</span>{c}{c==='Production'&&<b>3</b>}</button>)}</aside><main className="conversation"><div className="conversation-head"><div><h1># {channel}</h1><p>Shop coordination, updates and questions</p></div><Button secondary icon="file" onClick={()=>notify(`${channel} channel files opened`)}>Files</Button></div><div className="messages">{messages.map((m,i)=><div className="message" key={i}><span className="avatar">{m[0]}</span><div><strong>{m[1]} <small>{m[3]}</small></strong><p>{m[2]}</p>{i===0&&<button className="attachment" onClick={()=>notify('MO-00585-worksheet.pdf opened in the file viewer')}><Icon name="file"/><span><strong>MO-00585-worksheet.pdf</strong><small>PDF · 284 KB</small></span></button>}</div></div>)}</div><div className="message-composer"><textarea value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={`Message #${channel}`}/><div><button onClick={()=>chooseFile('*/*','attached to your next message')} aria-label="Attach file"><Icon name="file" size={16}/></button><span>Press Enter to send</span><Button onClick={send} disabled={!text.trim()}>Send</Button></div></div></main><aside className="team-details"><h2>Channel details</h2><p>Keep the shop informed about schedule changes, blockers and completed work.</p><h3>Members · 24</h3><div className="member-stack">{employees.slice(0,5).map(e=><div key={e.name}><span className="avatar tiny">{e.initials}</span><span><strong>{e.name}</strong><small>{e.role}</small></span></div>)}</div></aside></div>;
 }
 
 function SearchPalette({open,onClose,setPage}:{open:boolean;onClose:()=>void;setPage:(p:Page)=>void}){
@@ -270,10 +293,11 @@ function App() {
   const [palette,setPalette]=useState(false); const [modal,setModal]=useState(false); const [mobile,setMobile]=useState(false); const [notice,setNotice]=useState(false); const [toast,setToast]=useState('');
   const setPage=(p:Page)=>{setPageState(p);localStorage.setItem('1cg-page',p);setMobile(false);window.scrollTo(0,0)};
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPalette(true)}if(e.key==='Escape'){setPalette(false);setModal(false);setNotice(false)}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
+  useEffect(()=>{const handle=(e:Event)=>showToast((e as CustomEvent<string>).detail);window.addEventListener('portal-notify',handle);return()=>window.removeEventListener('portal-notify',handle)},[]);
   const showToast=(x:string)=>{setToast(x);setTimeout(()=>setToast(''),2600)};
   const content=useMemo(()=>({home:<Home setPage={setPage}/>,projects:<Projects onNew={()=>setModal(true)} toast={showToast}/>,production:<Production onNew={()=>setModal(true)}/>,inventory:<Inventory onNew={()=>setModal(true)}/>,employees:<Employees onNew={()=>setModal(true)}/>,teams:<Teams/>})[page],[page]);
   return <div className="app"><Header page={page} setPage={setPage} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile}/><main className="main">{content}</main></div>
-    {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{['MO/00585 is waiting for QC approval','Burnet delivery time changed to 1:00 PM','Melissa mentioned you in Projects'].map((x,i)=><button key={x}><span className={i===0?'notif-dot unread':'notif-dot'}/><span><strong>{x}</strong><small>{[4,18,42][i]} minutes ago</small></span></button>)}</div>}
+    {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{[['MO/00585 is waiting for QC approval','production'],['Burnet delivery time changed to 1:00 PM','inventory'],['Melissa mentioned you in Projects','projects']].map((x,i)=><button key={x[0]} onClick={()=>{setPage(x[1] as Page);setNotice(false)}}><span className={i===0?'notif-dot unread':'notif-dot'}/><span><strong>{x[0]}</strong><small>{[4,18,42][i]} minutes ago</small></span></button>)}</div>}
     <SearchPalette open={palette} onClose={()=>setPalette(false)} setPage={setPage}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&<div className="toast"><span><Icon name="check" size={15}/></span>{toast}</div>}
   </div>;
 }
