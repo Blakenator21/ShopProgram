@@ -6,6 +6,8 @@ import {
 } from './production-data';
 import { useProduction } from './production-store';
 import { ShopFloorView } from './ShopFloorView';
+import { MODetailView as FaithfulMODetail, NewMOForm, OrdersView } from './ManufacturingOrders';
+import { useExtraMOs } from './mo-store';
 
 export type ProductionPage = 'shop'|'orders'|'groups'|'workorders'|'todo'|'time'|'new'|'detail';
 const EXTRA_KEY='mo.extra.v1', STATE_KEY='mo.state.v1';
@@ -19,7 +21,7 @@ function useStored<T>(key:string,initial:T){
   return [value,save] as const;
 }
 function useProductionData(){
-  const [extra,setExtra]=useStored<MO[]>(EXTRA_KEY,[]);
+  const [extra,setExtra]=useExtraMOs();
   const [states,setStates]=useStored<Record<string,MOState>>(STATE_KEY,{});
   const base=useMemo(()=>[...seedMOs,...extra].map(m=>({...m,state:states[m.id]||m.state})),[extra,states]);
   const seeds=useMemo(()=>buildTasks(base),[base]);
@@ -34,10 +36,11 @@ export function ProductionModule({view,onView}:{view:ProductionPage;onView:(v:Pr
   const data=useProductionData();
   const [selected,setSelected]=useState<string|null>(null);
   const [selectedTask,setSelectedTask]=useState<string|null>(null);
-  if(view==='new') return <NewMO data={data} onCancel={()=>onView('orders')} onSaved={id=>{setSelected(id);onView('detail')}}/>;
-  if(view==='detail'&&selected){const mo=data.mos.find(m=>m.id===selected);if(mo)return <MODetail mo={mo} data={data} onBack={()=>onView('orders')} onDuplicate={()=>onView('new')}/>}
+  const [copyId,setCopyId]=useState<string|null>(null);
+  if(view==='new') return <NewMOForm data={data} copyId={copyId} onCancel={()=>{setCopyId(null);onView('orders')}} onOpen={id=>{setSelected(id);onView('detail')}} onSaved={id=>{setCopyId(null);setSelected(id);onView('detail')}}/>;
+  if(view==='detail'&&selected){const mo=data.mos.find(m=>m.id===selected);if(mo)return <FaithfulMODetail mo={mo} data={data} onBack={()=>onView('orders')} onDuplicate={id=>{setCopyId(id);onView('new')}}/>}
   const openMO=(id:string)=>{setSelected(id);onView('detail')};
-  if(view==='orders')return <MOList data={data} onOpen={openMO} onNew={()=>onView('new')}/>;
+  if(view==='orders')return <OrdersView data={data} onOpen={openMO} onNew={()=>{setCopyId(null);onView('new')}}/>;
   if(view==='groups')return <ProductGroups tasks={data.tasks} onOpenTask={()=>onView('workorders')}/>;
   if(view==='workorders')return <WorkOrders data={data} initialSelected={selectedTask}/>;
   if(view==='todo')return <Todo data={data}/>;

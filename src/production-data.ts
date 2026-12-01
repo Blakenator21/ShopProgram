@@ -2,6 +2,9 @@ export type MOState = 'draft' | 'confirmed' | 'planned' | 'progress' | 'done' | 
 export type TaskState = 'Planned' | 'Ready' | 'Running' | 'Paused' | 'Blocked' | 'Awaiting QC' | 'Complete' | 'Canceled';
 export type Product = 'CW Frame Fabrication' | 'SF Frame Fabrication' | 'CW Frames Fabrication PP & FC' | 'Cassette Unit Fabrication';
 export type SystemType = 'Curtainwall' | 'Storefront';
+export { fmtMinutes, stationTimes } from './standard-times';
+import { stationTimes, type MOKind } from './standard-times';
+export type { MOKind } from './standard-times';
 
 export interface Job { id:string; number:string; name:string; color:string; gc:string }
 export interface MO {
@@ -53,20 +56,6 @@ export function personOf(id:string){return people.find(p=>p.id===id)?.name || 'U
 export const deptInfo:Record<string,{lead:string}> = {
   'Shipping and Receiving':{lead:'Silvia'},'Rhino 1350':{lead:'Marcus Webb'},'Door Hardware Installation':{lead:'Corey Vega'},Specialty:{lead:'Dustin Hughes'},'Assembly Team 1':{lead:'Luis Ortega'},'Assembly Team 2':{lead:'Omar Haddad'},'ACM Panel':{lead:'Angel Sanders'},'Pre Glazed Systems':{lead:'Isaac Rivera'},CMF:{lead:'Nate Simmons'}
 };
-
-export type MOKind='curtainwall'|'storefront'|'frontset'|'pbfc';
-export interface StationTime {key:string;operation:string;workCenter:string;workers:number;base:number;minutes:number;formula:string}
-const cush=(n:number)=>Math.ceil(n*1.2);
-export function stationTimes(i:{kind:MOKind;stockLengths:number;horizontals:number;joints:number;vinylFeet?:number}):StationTime[]{
-  const out:StationTime[]=[{key:'sr',operation:'Complete Take Off',workCenter:'Shipping and Receiving',workers:2,base:120,minutes:120,formula:'Flat 120 min, no cushion'}];
-  const rate=i.kind==='curtainwall'?9:6, cut=i.stockLengths*rate;
-  out.push({key:'cut',operation:i.kind==='curtainwall'?'Cut Curtain Wall Material':i.kind==='pbfc'?'Cut Pressure Bar & Face Cap':'Cut Storefront',workCenter:'Rhino 1350',workers:2,base:cut,minutes:cush(cut),formula:`${i.stockLengths} stock lengths × ${rate} min + 20%`});
-  if(i.kind==='curtainwall'){const n=i.horizontals*5;out.push({key:'route',operation:'End Mill',workCenter:'Rhino 1350',workers:2,base:n,minutes:cush(n),formula:`${i.horizontals} horizontals × 5 min + 20%`})}
-  if(i.kind!=='pbfc'){const r=i.kind==='curtainwall'?20:i.kind==='frontset'?12:10,n=i.joints*r;out.push({key:'assembly',operation:i.kind==='curtainwall'?'Assemble Curtain Wall':'Assemble Storefronts',workCenter:'Assembly Team 1',workers:4,base:n,minutes:cush(n),formula:`${i.joints} joints × ${r} min + 20%`})}
-  else {const n=(i.vinylFeet||0)*.5;out.push({key:'vinyl',operation:'Vinyl & Bundling',workCenter:'Specialty',workers:2,base:n,minutes:cush(n),formula:`${i.vinylFeet||0} lf of vinyl × 0.5 min + 20%`})}
-  return out;
-}
-export function fmtMinutes(m:number){const h=Math.floor(m/60),r=Math.round(m%60);return h?(r?`${h}h ${r}m`:`${h}h`):`${r}m`}
 
 export function buildTasks(mos:MO[]):Task[]{
   const fromMOs=mos.filter(m=>m.state!=='cancelled').flatMap(m=>{
