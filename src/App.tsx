@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ProductionModule, type ProductionPage } from './ProductionModule';
 
 type Page = 'home' | 'projects' | 'production' | 'inventory' | 'employees' | 'teams';
 type IconName =
@@ -42,7 +43,7 @@ const paths: Record<IconName, ReactNode> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16"/>,
 };
 
-function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{paths[name]}</svg>;
 }
 
@@ -111,17 +112,17 @@ const employees = [
   { name: 'Tina Brown', initials: 'TB', role: 'Wrapping Lead', department: 'Production', status: 'Out', since: 'Yesterday', hours: '18.5' },
 ];
 
-function Status({ children }: { children: ReactNode }) {
+export function Status({ children }: { children: ReactNode }) {
   const text = String(children).toLowerCase();
   const tone = text.includes('hold') || text === 'on hold' ? 'danger' : text.includes('progress') || text.includes('clocked') ? 'active' : text === 'done' || text === 'ready' || text === 'released' ? 'success' : 'neutral';
   return <span className={`status ${tone}`}><span className="status-dot"/>{children}</span>;
 }
 
-function Button({ children, icon, secondary, onClick, disabled }: { children: ReactNode; icon?: IconName; secondary?: boolean; onClick?: () => void; disabled?: boolean }) {
+export function Button({ children, icon, secondary, onClick, disabled }: { children: ReactNode; icon?: IconName; secondary?: boolean; onClick?: () => void; disabled?: boolean }) {
   return <button type="button" className={secondary ? 'button secondary' : 'button'} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={15}/>} {children}</button>;
 }
 
-function Header({ page, setPage, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
+function Header({ page, setPage, productionView, setProductionView, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
   const [clockedIn, setClockedIn] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState(0);
@@ -142,7 +143,7 @@ function Header({ page, setPage, onSearch, onNotify, mobile, setMobile }: { page
       </div>
     </header>
     {profileOpen && <div className="profile-menu"><div><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><small>Documentation admin</small></span></div><button onClick={() => { setPage('employees'); setProfileOpen(false); notify('Opened your employee profile'); }}>My profile</button><button onClick={() => { setProfileOpen(false); notify('Preferences saved in this browser'); }}>Preferences</button><button onClick={() => { setProfileOpen(false); notify('Prototype session signed out'); }}>Sign out</button></div>}
-    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={i === activeSection ? 'active' : ''} key={x} onClick={() => { setActiveSection(i); notify(`Opened ${x}`); }}>{x}</button>)}</nav>}
+    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===(['shop','orders','groups','workorders','todo','time'][i] as ProductionPage) : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(['shop','orders','groups','workorders','todo','time'][i] as ProductionPage);else{setActiveSection(i);notify(`Opened ${x}`)} }}>{x}</button>)}</nav>}
   </>;
 }
 
@@ -159,7 +160,7 @@ function AppSidebar({ page, setPage, open }: { page: Page; setPage: (p: Page) =>
   </aside>;
 }
 
-function PageHead({ eyebrow, title, subtitle, actions }: { eyebrow?: string; title: string; subtitle: string; actions?: ReactNode }) {
+export function PageHead({ eyebrow, title, subtitle, actions }: { eyebrow?: string; title: string; subtitle: string; actions?: ReactNode }) {
   return <div className="page-head"><div><div className="breadcrumb">{eyebrow || 'First Choice Glass'} <Icon name="arrow" size={12}/> {title}</div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="page-actions">{actions}</div>}</div>;
 }
 
@@ -290,13 +291,14 @@ function NewRecord({open,onClose,page,onSave}:{open:boolean;onClose:()=>void;pag
 
 function App() {
   const [page,setPageState]=useState<Page>(()=>(localStorage.getItem('1cg-page') as Page)||'home');
+  const [productionView,setProductionView]=useState<ProductionPage>('shop');
   const [palette,setPalette]=useState(false); const [modal,setModal]=useState(false); const [mobile,setMobile]=useState(false); const [notice,setNotice]=useState(false); const [toast,setToast]=useState('');
   const setPage=(p:Page)=>{setPageState(p);localStorage.setItem('1cg-page',p);setMobile(false);window.scrollTo(0,0)};
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPalette(true)}if(e.key==='Escape'){setPalette(false);setModal(false);setNotice(false)}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
   useEffect(()=>{const handle=(e:Event)=>showToast((e as CustomEvent<string>).detail);window.addEventListener('portal-notify',handle);return()=>window.removeEventListener('portal-notify',handle)},[]);
   const showToast=(x:string)=>{setToast(x);setTimeout(()=>setToast(''),2600)};
-  const content=useMemo(()=>({home:<Home setPage={setPage}/>,projects:<Projects onNew={()=>setModal(true)} toast={showToast}/>,production:<Production onNew={()=>setModal(true)}/>,inventory:<Inventory onNew={()=>setModal(true)}/>,employees:<Employees onNew={()=>setModal(true)}/>,teams:<Teams/>})[page],[page]);
-  return <div className="app"><Header page={page} setPage={setPage} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile}/><main className="main">{content}</main></div>
+  const content=useMemo(()=>({home:<Home setPage={setPage}/>,projects:<Projects onNew={()=>setModal(true)} toast={showToast}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<Inventory onNew={()=>setModal(true)}/>,employees:<Employees onNew={()=>setModal(true)}/>,teams:<Teams/>})[page],[page,productionView]);
+  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile}/><main className="main">{content}</main></div>
     {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{[['MO/00585 is waiting for QC approval','production'],['Burnet delivery time changed to 1:00 PM','inventory'],['Melissa mentioned you in Projects','projects']].map((x,i)=><button key={x[0]} onClick={()=>{setPage(x[1] as Page);setNotice(false)}}><span className={i===0?'notif-dot unread':'notif-dot'}/><span><strong>{x[0]}</strong><small>{[4,18,42][i]} minutes ago</small></span></button>)}</div>}
     <SearchPalette open={palette} onClose={()=>setPalette(false)} setPage={setPage}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&<div className="toast"><span><Icon name="check" size={15}/></span>{toast}</div>}
   </div>;
