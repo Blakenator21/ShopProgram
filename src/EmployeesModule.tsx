@@ -3,29 +3,32 @@ import { Button, Icon, PageHead, Status } from './App';
 import { COMPANY_HOLIDAYS, COST_CODES, DEPARTMENTS, JOBS, TODAY, currentTime, fmtTime, hoursToday, seedEmployees, useAttendance, useEmployees, worked, type Company, type Employee } from './employee-data';
 import { AttendanceTracker } from './AttendanceTracker';
 import { AttendanceRecord } from './AttendanceRecord';
+import { KioskView, hhmm, kioskHoursToday } from './KioskView';
+import { TimesheetsView } from './TimesheetsView';
+import { DirectoryView, EvaluationsView, MissedLateView, PayRatesView, SaturdaysView, TimeOffView } from './EmployeeViews';
 
 export type EmployeePage='attendance'|'kiosk'|'timesheets'|'directory'|'missed'|'timeoff'|'saturdays'|'evaluations'|'rates'|'record';
 const companies:Company[]=['1st Choice Glass','Junior','A&S','MRT'];
 const csv=(name:string,rows:(string|number)[][])=>{const text=rows.map(r=>r.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=`${name}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 
 export function AttendanceMenu({openAttendance}:{openAttendance:()=>void}){
-  const {punches,add,update}=useAttendance(),[open,setOpen]=useState(false),me=seedEmployees.find(e=>e.id==='emp-anthony')!,cur=punches.find(p=>p.empId===me.id&&p.date===TODAY&&!p.out);
+  const {punches,add,update}=useAttendance(),[open,setOpen]=useState(false),me=seedEmployees.find(e=>e.id==='emp-anthony')!,cur=punches.find(p=>p.empId===me.id&&p.date===TODAY&&!p.out),hours=kioskHoursToday(punches,me.id);
   const toggle=()=>{if(cur)update(cur.id,{out:currentTime(),outMode:'Systray'});else add({empId:me.id,date:TODAY,in:currentTime(),job:'Office',task:'Office',costCode:COST_CODES.Office,location:'Warehouse',timesheet:'Draft',inMode:'Systray'});setOpen(false)};
-  return <div className="attendance-menu"><button className="clock-button" onClick={()=>setOpen(x=>!x)}><span className={cur?'live-dot':'live-dot off'}/><span>{cur?`Clocked in · ${hoursToday(punches,me.id).toFixed(1)}h`:'Clocked out'}</span></button>{open&&<div className="attendance-popover" onMouseLeave={()=>setOpen(false)}><span className="avatar">{me.initials}</span><strong>{me.name}</strong><small>{cur?`Checked in since ${fmtTime(cur.in)}`:'Not checked in'}</small><b>{hoursToday(punches,me.id).toFixed(2)} hours today</b><Button onClick={toggle}>{cur?'Check out':'Check in'}</Button><button onClick={()=>{setOpen(false);openAttendance()}}>See all attendances</button></div>}</div>
+  return <div className="attendance-menu"><button className="attendance-icon-trigger" onClick={()=>setOpen(x=>!x)} aria-label={cur?'Checked in. Open attendance':'Not checked in. Open attendance'} title="Attendance"><Icon name="clock" size={18}/><span className={cur?'attendance-dot in':'attendance-dot'}/></button>{open&&<div className="attendance-popover" onMouseLeave={()=>setOpen(false)}><span className="avatar big">{me.initials}</span><strong>{me.name}</strong><small className={cur?'green':''}>{cur?`Checked in since ${fmtTime(cur.in)}`:'Not checked in'}</small><b>{hhmm(hours)}</b><small>Hours today</small><Button onClick={toggle}>{cur?'↪ Check out':'↪ Check in'}</Button><button onClick={()=>{setOpen(false);openAttendance()}}>See all attendances</button></div>}</div>
 }
 
 export function EmployeesModule({view,onView}:{view:EmployeePage;onView:(v:EmployeePage)=>void}){
   const [selected,setSelected]=useState(()=>localStorage.getItem('employees.attendance.selected')||'');
   const open=(id:string)=>{setSelected(id);localStorage.setItem('employees.attendance.selected',id);onView('record')};
-  if(view==='kiosk')return <Kiosk/>;
+  if(view==='kiosk')return <KioskView/>;
   if(view==='record')return <AttendanceRecord id={selected} back={()=>onView('attendance')} open={open}/>;
-  if(view==='timesheets')return <Timesheets openAttendance={open}/>;
-  if(view==='directory')return <EmployeeList title="Employee directory" subtitle="Shop and office employees, crews and contact records." mode="directory"/>;
-  if(view==='missed')return <EmployeeList title="Missed & late days" subtitle="Year-to-date attendance exceptions and policy limits." mode="missed"/>;
-  if(view==='timeoff')return <EmployeeList title="Vacation & holidays" subtitle="Vacation allowances, usage and company holidays." mode="timeoff"/>;
-  if(view==='saturdays')return <EmployeeList title="Saturdays worked" subtitle="Saturday shop attendance by employee and crew." mode="saturdays"/>;
-  if(view==='evaluations')return <EmployeeList title="Evaluations" subtitle="Employee ratings and upcoming review dates." mode="evaluations"/>;
-  if(view==='rates')return <EmployeeList title="Pay rates" subtitle="Current hourly rates and effective dates." mode="rates"/>;
+  if(view==='timesheets')return <TimesheetsView/>;
+  if(view==='directory')return <DirectoryView/>;
+  if(view==='missed')return <MissedLateView/>;
+  if(view==='timeoff')return <TimeOffView/>;
+  if(view==='saturdays')return <SaturdaysView/>;
+  if(view==='evaluations')return <EvaluationsView/>;
+  if(view==='rates')return <PayRatesView/>;
   return <AttendanceTracker open={open} newRecord={()=>open('new')}/>;
 }
 const Info=({label,value}:{label:string;value:string})=><div className="info"><span>{label}</span><strong>{value}</strong></div>;
