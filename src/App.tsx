@@ -3,8 +3,9 @@ import { ProductionModule, type ProductionPage } from './ProductionModule';
 import { ProjectsModule, type ProjectsPage } from './ProjectsModule';
 import { InventoryModule, type InventoryPage } from './InventoryModule';
 import { AttendanceMenu, EmployeesModule, type EmployeePage } from './EmployeesModule';
+import { CommandPalette, ContactsModule, HomeDashboard as WorkingHome, MyWork, TeamsModule, noticeSeed, type AppNotice, type ContactsPage, type PortalTarget, type TeamsPage } from './CollaborationModule';
 
-type Page = 'home' | 'projects' | 'production' | 'inventory' | 'employees' | 'teams';
+type Page = 'home' | 'mywork' | 'projects' | 'production' | 'inventory' | 'employees' | 'teams' | 'contacts';
 type IconName =
   | 'grid'
   | 'briefcase'
@@ -71,20 +72,25 @@ const apps: { id: Page; label: string; icon: IconName; description: string }[] =
   { id: 'production', label: 'Production', icon: 'factory', description: 'Orders and shop floor' },
   { id: 'inventory', label: 'Inventory', icon: 'boxes', description: 'Stock, receipts and deliveries' },
   { id: 'teams', label: 'Teams', icon: 'message', description: 'Channels, chat and files' },
+  { id: 'contacts', label: 'Contacts', icon: 'users', description: 'Vendors and company directory' },
 ];
 
 const subnav: Record<Page, string[]> = {
   home: [],
+  mywork: [],
   projects: ['Projects', 'Overview', 'Workflow', 'Sequences & elevations', 'Documents', 'Drawings', 'Directory'],
   production: ['Shop floor', 'Manufacturing orders', 'Product groups', 'Work orders & QC', 'To-do list', 'Time tracking'],
   inventory: ['Overview', 'Receipts', 'Delivery orders', 'Internal transfers', 'Pick components', 'Stock', 'Order confirmations', 'Take offs', 'Inspection reports', 'Job tracking', 'Drops', 'Supplies', 'Truck loads', 'Racks & locations', 'Products'],
   employees: ['Attendance', 'Kiosk mode', 'Timesheets', 'Directory', 'Missed & late days', 'Vacation & holidays', 'Saturdays worked', 'Evaluations', 'Pay rates'],
   teams: ['Channels', 'Chat', 'Activity', 'Calendar', 'Files'],
+  contacts: ['Contacts', 'Company directory'],
 };
 const productionTabs:ProductionPage[]=['shop','orders','groups','workorders','todo','time'];
 const projectTabs:ProjectsPage[]=['list','overview','workflow','schedule','documents','drawings','directory'];
 const inventoryTabs:InventoryPage[]=['overview','receipts','deliveries','internal','pick','stock','confirmations','takeoffs','inspections','tracking','drops','supplies','loads','locations','products'];
 const employeeTabs:EmployeePage[]=['attendance','kiosk','timesheets','directory','missed','timeoff','saturdays','evaluations','rates'];
+const teamsTabs:TeamsPage[]=['channels','chat','activity','calendar','files'];
+const contactsTabs:ContactsPage[]=['contacts','directory'];
 
 const seedProjects = [
   { job: '24-116', name: 'Burnet Marketplace', customer: 'White Construction', pm: 'Ryan Cooper', stage: 'In fabrication', progress: 68, due: 'Dec 12' },
@@ -129,8 +135,10 @@ export function Button({ children, icon, secondary, onClick, disabled }: { child
   return <button type="button" className={secondary ? 'button secondary' : 'button'} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={15}/>} {children}</button>;
 }
 
-function Header({ page, setPage, productionView, setProductionView, projectsView, setProjectsView, inventoryView, setInventoryView, employeeView, setEmployeeView, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; projectsView:ProjectsPage; setProjectsView:(v:ProjectsPage)=>void; inventoryView:InventoryPage; setInventoryView:(v:InventoryPage)=>void; employeeView:EmployeePage; setEmployeeView:(v:EmployeePage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
+function Header({ page, setPage, productionView, setProductionView, projectsView, setProjectsView, inventoryView, setInventoryView, employeeView, setEmployeeView, teamsView, setTeamsView, contactsView, setContactsView, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; projectsView:ProjectsPage; setProjectsView:(v:ProjectsPage)=>void; inventoryView:InventoryPage; setInventoryView:(v:InventoryPage)=>void; employeeView:EmployeePage; setEmployeeView:(v:EmployeePage)=>void; teamsView:TeamsPage;setTeamsView:(v:TeamsPage)=>void;contactsView:ContactsPage;setContactsView:(v:ContactsPage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const [preferences,setPreferences]=useState(false);
+  const [signedIn,setSignedIn]=useState(()=>localStorage.getItem('portal.session')!=='signed-out');
   const [activeSection, setActiveSection] = useState(0);
   useEffect(() => setActiveSection(0), [page]);
   return <>
@@ -140,16 +148,17 @@ function Header({ page, setPage, productionView, setProductionView, projectsView
       <nav className="app-nav">
         {apps.slice(0, 4).map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}>{a.label}</button>)}
         <button className={page === 'teams' ? 'active' : ''} onClick={() => setPage('teams')}>Teams</button>
+        <button className={page === 'contacts' ? 'active' : ''} onClick={() => setPage('contacts')}>Contacts</button>
       </nav>
       <div className="header-actions">
         <button className="search-trigger" onClick={onSearch}><Icon name="search" size={15}/><span>Search</span><kbd>Ctrl K</kbd></button>
         <AttendanceMenu openAttendance={()=>{setPage('employees');setEmployeeView('attendance')}}/>
         <button className="icon-button dark" onClick={onNotify} aria-label="Notifications"><Icon name="bell" size={17}/><span className="badge">3</span></button>
-        <button className="profile" onClick={() => setProfileOpen(!profileOpen)}><span className="avatar small">AM</span><span>Anthony</span><Icon name="chevron" size={12}/></button>
+        <button className="profile" onClick={() => setProfileOpen(!profileOpen)}><span className="avatar small">AM</span><span>{signedIn?'Anthony':'Signed out'}</span><Icon name="chevron" size={12}/></button>
       </div>
     </header>
-    {profileOpen && <div className="profile-menu"><div><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><small>Documentation admin</small></span></div><button onClick={() => { setPage('employees'); setProfileOpen(false); notify('Opened your employee profile'); }}>My profile</button><button onClick={() => { setProfileOpen(false); notify('Preferences saved in this browser'); }}>Preferences</button><button onClick={() => { setProfileOpen(false); notify('Prototype session signed out'); }}>Sign out</button></div>}
-    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===productionTabs[i] : page==='projects' ? projectsView===projectTabs[i] : page==='inventory' ? inventoryView===inventoryTabs[i] : page==='employees' ? employeeView===employeeTabs[i] : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(productionTabs[i]);else if(page==='projects')setProjectsView(projectTabs[i]);else if(page==='inventory')setInventoryView(inventoryTabs[i]);else if(page==='employees')setEmployeeView(employeeTabs[i]);else{setActiveSection(i);notify(`Opened ${x}`)} }}>{x}</button>)}</nav>}
+    {profileOpen && <div className="profile-menu"><div><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><small>Documentation admin</small></span></div><button onClick={() => { setPage('contacts');setContactsView('directory');setProfileOpen(false) }}>My profile</button><button onClick={() => setPreferences(!preferences)}>Preferences</button>{preferences&&<label className="profile-preference"><span>Row spacing</span><select defaultValue={localStorage.getItem('portal.density')||'standard'} onChange={e=>{localStorage.setItem('portal.density',e.target.value);document.documentElement.dataset.density=e.target.value}}><option value="compact">Compact</option><option value="standard">Standard</option><option value="roomy">Roomy</option></select></label>}<button onClick={() => {const next=!signedIn;setSignedIn(next);localStorage.setItem('portal.session',next?'signed-in':'signed-out');setProfileOpen(false);setPage('home')}}>{signedIn?'Sign out':'Sign in'}</button></div>}
+    {page !== 'home' && page !== 'mywork' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===productionTabs[i] : page==='projects' ? projectsView===projectTabs[i] : page==='inventory' ? inventoryView===inventoryTabs[i] : page==='employees' ? employeeView===employeeTabs[i] : page==='teams' ? teamsView===teamsTabs[i] : page==='contacts' ? contactsView===contactsTabs[i] : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(productionTabs[i]);else if(page==='projects')setProjectsView(projectTabs[i]);else if(page==='inventory')setInventoryView(inventoryTabs[i]);else if(page==='employees')setEmployeeView(employeeTabs[i]);else if(page==='teams')setTeamsView(teamsTabs[i]);else if(page==='contacts')setContactsView(contactsTabs[i]);else setActiveSection(i) }}>{x}</button>)}</nav>}
   </>;
 }
 
@@ -157,7 +166,7 @@ function AppSidebar({ page, setPage, open, openKiosk }: { page: Page; setPage: (
   return <aside className={`sidebar ${open ? 'open' : ''}`}>
     <div className="sidebar-section"><span className="sidebar-label">Workspace</span>
       <button className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}><Icon name="grid"/><span>Home</span></button>
-      <button onClick={() => { setPage('production'); notify('Showing work assigned to you'); }}><Icon name="check"/><span>My work</span><b>8</b></button>
+      <button className={page==='mywork'?'active':''} onClick={() => setPage('mywork')}><Icon name="check"/><span>My work</span><b>8</b></button>
     </div>
     <div className="sidebar-section"><span className="sidebar-label">Apps</span>
       {apps.map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}><Icon name={a.icon}/><span>{a.label}</span>{a.id === 'production' && <b>4</b>}</button>)}
@@ -291,7 +300,7 @@ function SearchPalette({open,onClose,setPage}:{open:boolean;onClose:()=>void;set
 
 function NewRecord({open,onClose,page,onSave}:{open:boolean;onClose:()=>void;page:Page;onSave:(x:string)=>void}){
   const [name,setName]=useState(''); if(!open)return null;
-  const labels:Record<Page,string>={home:'record',projects:'project',production:'manufacturing order',inventory:'transfer',employees:'attendance record',teams:'channel'};
+  const labels:Record<Page,string>={home:'record',mywork:'task',projects:'project',production:'manufacturing order',inventory:'transfer',employees:'attendance record',teams:'channel',contacts:'contact'};
   return <div className="overlay" onMouseDown={onClose}><div className="modal" onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><div><span>CREATE</span><h2>New {labels[page]}</h2></div><button onClick={onClose}><Icon name="close"/></button></div><div className="form"><label><span>Name / reference</span><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={`Enter ${labels[page]} name`}/></label><div className="form-row"><label><span>Owner</span><select><option>Anthony Mendez</option><option>Melissa Turner</option><option>Ryan Cooper</option></select></label><label><span>Priority</span><select><option>Normal</option><option>High</option><option>Urgent</option></select></label></div><label><span>Notes</span><textarea placeholder="Add details for the team…"/></label></div><div className="modal-actions"><Button secondary onClick={onClose}>Cancel</Button><Button onClick={()=>{onSave(name||`New ${labels[page]}`);setName('')}}>Create {labels[page]}</Button></div></div></div>;
 }
 
@@ -301,15 +310,19 @@ function App() {
   const [projectsView,setProjectsView]=useState<ProjectsPage>('list');
   const [inventoryView,setInventoryView]=useState<InventoryPage>('overview');
   const [employeeView,setEmployeeView]=useState<EmployeePage>('attendance');
-  const [palette,setPalette]=useState(false); const [modal,setModal]=useState(false); const [mobile,setMobile]=useState(false); const [notice,setNotice]=useState(false); const [toast,setToast]=useState('');
+  const [teamsView,setTeamsView]=useState<TeamsPage>('channels');
+  const [contactsView,setContactsView]=useState<ContactsPage>('contacts');
+  const [palette,setPalette]=useState(false); const [modal,setModal]=useState(false); const [mobile,setMobile]=useState(false); const [notice,setNotice]=useState(false); const [toast,setToast]=useState('');const [notices,setNotices]=useState<AppNotice[]>(()=>{try{return JSON.parse(localStorage.getItem('portal.notifications.v1')||'null')||noticeSeed}catch{return noticeSeed}});
   const setPage=(p:Page)=>{setPageState(p);localStorage.setItem('1cg-page',p);setMobile(false);window.scrollTo(0,0)};
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPalette(true)}if(e.key==='Escape'){setPalette(false);setModal(false);setNotice(false)}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
   useEffect(()=>{const handle=(e:Event)=>showToast((e as CustomEvent<string>).detail);window.addEventListener('portal-notify',handle);return()=>window.removeEventListener('portal-notify',handle)},[]);
   const showToast=(x:string)=>{setToast(x);setTimeout(()=>setToast(''),2600)};
-  const content=useMemo(()=>({home:<Home setPage={setPage}/>,projects:<ProjectsModule view={projectsView} onView={setProjectsView}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<InventoryModule view={inventoryView} onView={setInventoryView}/>,employees:<EmployeesModule view={employeeView} onView={setEmployeeView}/>,teams:<Teams/>})[page],[page,productionView,projectsView,inventoryView,employeeView]);
-  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} projectsView={projectsView} setProjectsView={setProjectsView} inventoryView={inventoryView} setInventoryView={setInventoryView} employeeView={employeeView} setEmployeeView={setEmployeeView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile} openKiosk={()=>{setPage('employees');setEmployeeView('kiosk')}}/><main className="main">{content}</main></div>
-    {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{[['MO/00585 is waiting for QC approval','production'],['Burnet delivery time changed to 1:00 PM','inventory'],['Melissa mentioned you in Projects','projects']].map((x,i)=><button key={x[0]} onClick={()=>{setPage(x[1] as Page);setNotice(false)}}><span className={i===0?'notif-dot unread':'notif-dot'}/><span><strong>{x[0]}</strong><small>{[4,18,42][i]} minutes ago</small></span></button>)}</div>}
-    <SearchPalette open={palette} onClose={()=>setPalette(false)} setPage={setPage}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&<div className="toast"><span><Icon name="check" size={15}/></span>{toast}</div>}
+  const navigate=(target:PortalTarget)=>{const [base,detail]=target.split(':');setPage(base as Page);if(base==='projects'&&detail)setProjectsView(detail as ProjectsPage);if(base==='production'&&detail)setProductionView(detail as ProductionPage);if(base==='inventory'&&detail)setInventoryView(detail as InventoryPage);if(base==='employees'&&detail)setEmployeeView(detail as EmployeePage);if(base==='teams'&&detail)setTeamsView(detail as TeamsPage);if(base==='contacts'&&detail)setContactsView(detail as ContactsPage)};
+  const updateNotices=(next:AppNotice[])=>{setNotices(next);localStorage.setItem('portal.notifications.v1',JSON.stringify(next))};
+  const content=useMemo(()=>({home:<WorkingHome navigate={navigate}/>,mywork:<MyWork navigate={navigate}/>,projects:<ProjectsModule view={projectsView} onView={setProjectsView}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<InventoryModule view={inventoryView} onView={setInventoryView}/>,employees:<EmployeesModule view={employeeView} onView={setEmployeeView}/>,teams:<TeamsModule view={teamsView} onView={setTeamsView}/>,contacts:<ContactsModule view={contactsView}/>})[page],[page,productionView,projectsView,inventoryView,employeeView,teamsView,contactsView]);
+  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} projectsView={projectsView} setProjectsView={setProjectsView} inventoryView={inventoryView} setInventoryView={setInventoryView} employeeView={employeeView} setEmployeeView={setEmployeeView} teamsView={teamsView} setTeamsView={setTeamsView} contactsView={contactsView} setContactsView={setContactsView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile} openKiosk={()=>{setPage('employees');setEmployeeView('kiosk')}}/><main className="main">{content}</main></div>
+    {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{notices.some(n=>!n.read)&&<button className="mark-read" onClick={()=>updateNotices(notices.map(n=>({...n,read:true})))}>Mark all read</button>}{notices.map(n=><button key={n.id} onClick={()=>{updateNotices(notices.map(x=>x.id===n.id?{...x,read:true}:x));navigate(n.target);setNotice(false)}}><span className={!n.read?'notif-dot unread':'notif-dot'}/><span><strong>{n.title}</strong><small>{n.body} · {n.when}</small></span></button>)}</div>}
+    <CommandPalette open={palette} close={()=>setPalette(false)} navigate={navigate}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&<div className="toast"><span><Icon name="check" size={15}/></span>{toast}</div>}
   </div>;
 }
 
