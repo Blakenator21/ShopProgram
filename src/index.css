@@ -31,6 +31,39 @@
 .inventory-record-detail .record-actions{justify-content:flex-start;flex-wrap:wrap}
 .selected-row{background:var(--surface)!important}
 @media(max-width:1050px){.inventory-record-layout.with-detail{grid-template-columns:1fr}.inventory-record-detail{order:-1}}
+.attendance-menu{position:relative}
+.attendance-popover{position:absolute;z-index:80;top:42px;right:0;width:280px;padding:20px;display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 30px #0002}
+.attendance-popover small{color:var(--muted)}
+.attendance-popover b{font-size:20px;margin:4px 0}
+.attendance-popover>button:last-child{border:0;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}
+.attendance-record-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.attendance-record-form label,.kiosk-card label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.attendance-record-form input,.attendance-record-form select,.kiosk-card input,.kiosk-card select{height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 10px;color:var(--ink)}
+.kiosk-page{padding:0!important;min-height:calc(100vh - 116px)}
+.kiosk-top{height:58px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid var(--line)}
+.kiosk-top>span:nth-child(3){color:var(--muted)}
+.kiosk-top .button{margin-left:auto}
+.brand-mark.large{width:64px;height:64px;font-size:22px}
+.kiosk-stage{min-height:620px;display:flex;align-items:center;justify-content:center;padding:30px;background:var(--surface)}
+.kiosk-card{position:relative;width:min(520px,100%);display:flex;flex-direction:column;align-items:center;gap:16px;padding:40px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 30px #0001;text-align:center}
+.kiosk-card.wide{width:min(1040px,100%);align-items:stretch}
+.kiosk-card>h1{font-size:26px}.kiosk-card>h2{font-size:22px}.kiosk-card>b{font-size:32px}.kiosk-card>p{color:var(--muted)}
+.kiosk-card label{width:100%;text-align:left}
+.kiosk-card .button{width:100%;justify-content:center;min-height:46px}
+.kiosk-card-head{display:flex;align-items:center;gap:16px}.kiosk-card-head h2{font-size:20px}.kiosk-card-head input{margin-left:auto;width:280px}
+.kiosk-people{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-height:480px;overflow:auto}
+.kiosk-people>button{display:flex;align-items:center;gap:10px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.kiosk-people>button span:last-child{min-width:0}.kiosk-people strong,.kiosk-people small{display:block}.kiosk-people small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.avatar.big{width:72px;height:72px;font-size:22px}
+.pin-dots{display:flex;gap:12px}.pin-dots i{width:12px;height:12px;border:1px solid var(--line-dark);border-radius:50%}.pin-dots i.filled{background:var(--ink)}
+.pin-pad{display:grid;grid-template-columns:repeat(3,70px);gap:8px}.pin-pad button{height:54px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:700}.pin-pad button:hover{background:var(--surface)}
+.text-action{border:0;background:transparent;color:var(--muted);cursor:pointer}
+.employee-list-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.employee-list-layout.with-detail{grid-template-columns:minmax(0,1fr) 360px}
+.employee-detail{align-self:start;padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.employee-detail header{display:flex;align-items:center;gap:12px;margin-bottom:20px}.employee-detail header div{flex:1}.employee-detail header h2{font-size:18px}.employee-detail header p{font-size:12px;color:var(--muted)}.employee-detail header>button{border:0;background:transparent;color:var(--muted)}
+.employee-detail>.button{margin-top:20px}.holiday-strip{display:flex;gap:18px;flex-wrap:wrap;padding:18px 20px;margin-top:18px;border:1px solid var(--line);border-radius:8px;background:var(--card)}.holiday-strip span{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}.holiday-strip b{color:var(--ink)}
+.sub-row{background:var(--surface)}
+@media(max-width:1000px){.employee-list-layout.with-detail{grid-template-columns:1fr}.employee-detail{order:-1}.kiosk-people{grid-template-columns:repeat(2,1fr)}}
 
 :root {
   --red:#c8252c; --red-dark:#a91e24; --ink:#171717; --muted:#696969; --subtle:#969696;
