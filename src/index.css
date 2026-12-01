@@ -8,6 +8,30 @@
   button { cursor: pointer; }
 }
 
+/* Inventory uses the existing portal surfaces, controls and table rhythm. */
+.subnav{overflow-x:auto;scrollbar-width:thin}
+.subnav button{flex:0 0 auto}
+.inventory-lines{margin-top:24px}
+.inventory-lines input{width:78px}
+.inventory-lines input,.inventory-lines select,.receiving-check input{height:34px;border:1px solid var(--line);border-radius:5px;background:var(--card);padding:0 8px}
+.receiving-check{display:grid;gap:18px}
+.receiving-check>p{font-size:13px;color:var(--muted)}
+.inventory-record-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-height:0}
+.inventory-record-layout.with-detail{grid-template-columns:minmax(0,1fr) 360px}
+.inventory-record-detail{align-self:start;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:20px;box-shadow:0 1px 3px #0000000d}
+.inventory-record-detail header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.inventory-record-detail header small{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--muted)}
+.inventory-record-detail header h2{font-size:19px;margin:4px 0}
+.inventory-record-detail header p{font-size:13px;color:var(--muted)}
+.inventory-record-detail header>button{border:0;background:transparent;color:var(--muted);cursor:pointer}
+.inventory-record-detail dl{display:grid;gap:0;margin:20px 0}
+.inventory-record-detail dl div{display:grid;grid-template-columns:130px 1fr;gap:12px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
+.inventory-record-detail dt{color:var(--muted)}
+.inventory-record-detail dd{font-weight:600}
+.inventory-record-detail .record-actions{justify-content:flex-start;flex-wrap:wrap}
+.selected-row{background:var(--surface)!important}
+@media(max-width:1050px){.inventory-record-layout.with-detail{grid-template-columns:1fr}.inventory-record-detail{order:-1}}
+
 :root {
   --red:#c8252c; --red-dark:#a91e24; --ink:#171717; --muted:#696969; --subtle:#969696;
   --line:#dededb; --line-dark:#cacac6; --surface:#f3f3f1; --card:#fff; --sidebar:#20201f;

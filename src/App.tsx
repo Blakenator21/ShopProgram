@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ProductionModule, type ProductionPage } from './ProductionModule';
 import { ProjectsModule, type ProjectsPage } from './ProjectsModule';
+import { InventoryModule, type InventoryPage } from './InventoryModule';
 
 type Page = 'home' | 'projects' | 'production' | 'inventory' | 'employees' | 'teams';
 type IconName =
@@ -75,12 +76,13 @@ const subnav: Record<Page, string[]> = {
   home: [],
   projects: ['Projects', 'Overview', 'Workflow', 'Sequences & elevations', 'Documents', 'Drawings', 'Directory'],
   production: ['Shop floor', 'Manufacturing orders', 'Product groups', 'Work orders & QC', 'To-do list', 'Time tracking'],
-  inventory: ['Overview', 'Receipts', 'Delivery orders', 'Internal transfers', 'Pick components', 'Stock'],
+  inventory: ['Overview', 'Receipts', 'Delivery orders', 'Internal transfers', 'Pick components', 'Stock', 'Order confirmations', 'Take offs', 'Inspection reports', 'Job tracking', 'Drops', 'Supplies', 'Truck loads', 'Racks & locations', 'Products'],
   employees: ['Attendance', 'Kiosk mode', 'Missed & late days', 'Vacation & holidays', 'Evaluations'],
   teams: ['Channels', 'Chat', 'Activity', 'Calendar', 'Files'],
 };
 const productionTabs:ProductionPage[]=['shop','orders','groups','workorders','todo','time'];
 const projectTabs:ProjectsPage[]=['list','overview','workflow','schedule','documents','drawings','directory'];
+const inventoryTabs:InventoryPage[]=['overview','receipts','deliveries','internal','pick','stock','confirmations','takeoffs','inspections','tracking','drops','supplies','loads','locations','products'];
 
 const seedProjects = [
   { job: '24-116', name: 'Burnet Marketplace', customer: 'White Construction', pm: 'Ryan Cooper', stage: 'In fabrication', progress: 68, due: 'Dec 12' },
@@ -125,7 +127,7 @@ export function Button({ children, icon, secondary, onClick, disabled }: { child
   return <button type="button" className={secondary ? 'button secondary' : 'button'} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={15}/>} {children}</button>;
 }
 
-function Header({ page, setPage, productionView, setProductionView, projectsView, setProjectsView, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; projectsView:ProjectsPage; setProjectsView:(v:ProjectsPage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
+function Header({ page, setPage, productionView, setProductionView, projectsView, setProjectsView, inventoryView, setInventoryView, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; projectsView:ProjectsPage; setProjectsView:(v:ProjectsPage)=>void; inventoryView:InventoryPage; setInventoryView:(v:InventoryPage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
   const [clockedIn, setClockedIn] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState(0);
@@ -146,7 +148,7 @@ function Header({ page, setPage, productionView, setProductionView, projectsView
       </div>
     </header>
     {profileOpen && <div className="profile-menu"><div><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><small>Documentation admin</small></span></div><button onClick={() => { setPage('employees'); setProfileOpen(false); notify('Opened your employee profile'); }}>My profile</button><button onClick={() => { setProfileOpen(false); notify('Preferences saved in this browser'); }}>Preferences</button><button onClick={() => { setProfileOpen(false); notify('Prototype session signed out'); }}>Sign out</button></div>}
-    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===productionTabs[i] : page==='projects' ? projectsView===projectTabs[i] : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(productionTabs[i]);else if(page==='projects')setProjectsView(projectTabs[i]);else{setActiveSection(i);notify(`Opened ${x}`)} }}>{x}</button>)}</nav>}
+    {page !== 'home' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===productionTabs[i] : page==='projects' ? projectsView===projectTabs[i] : page==='inventory' ? inventoryView===inventoryTabs[i] : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(productionTabs[i]);else if(page==='projects')setProjectsView(projectTabs[i]);else if(page==='inventory')setInventoryView(inventoryTabs[i]);else{setActiveSection(i);notify(`Opened ${x}`)} }}>{x}</button>)}</nav>}
   </>;
 }
 
@@ -296,13 +298,14 @@ function App() {
   const [page,setPageState]=useState<Page>(()=>(localStorage.getItem('1cg-page') as Page)||'home');
   const [productionView,setProductionView]=useState<ProductionPage>('shop');
   const [projectsView,setProjectsView]=useState<ProjectsPage>('list');
+  const [inventoryView,setInventoryView]=useState<InventoryPage>('overview');
   const [palette,setPalette]=useState(false); const [modal,setModal]=useState(false); const [mobile,setMobile]=useState(false); const [notice,setNotice]=useState(false); const [toast,setToast]=useState('');
   const setPage=(p:Page)=>{setPageState(p);localStorage.setItem('1cg-page',p);setMobile(false);window.scrollTo(0,0)};
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPalette(true)}if(e.key==='Escape'){setPalette(false);setModal(false);setNotice(false)}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
   useEffect(()=>{const handle=(e:Event)=>showToast((e as CustomEvent<string>).detail);window.addEventListener('portal-notify',handle);return()=>window.removeEventListener('portal-notify',handle)},[]);
   const showToast=(x:string)=>{setToast(x);setTimeout(()=>setToast(''),2600)};
-  const content=useMemo(()=>({home:<Home setPage={setPage}/>,projects:<ProjectsModule view={projectsView} onView={setProjectsView}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<Inventory onNew={()=>setModal(true)}/>,employees:<Employees onNew={()=>setModal(true)}/>,teams:<Teams/>})[page],[page,productionView,projectsView]);
-  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} projectsView={projectsView} setProjectsView={setProjectsView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile}/><main className="main">{content}</main></div>
+  const content=useMemo(()=>({home:<Home setPage={setPage}/>,projects:<ProjectsModule view={projectsView} onView={setProjectsView}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<InventoryModule view={inventoryView} onView={setInventoryView}/>,employees:<Employees onNew={()=>setModal(true)}/>,teams:<Teams/>})[page],[page,productionView,projectsView,inventoryView]);
+  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} projectsView={projectsView} setProjectsView={setProjectsView} inventoryView={inventoryView} setInventoryView={setInventoryView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile}/><main className="main">{content}</main></div>
     {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{[['MO/00585 is waiting for QC approval','production'],['Burnet delivery time changed to 1:00 PM','inventory'],['Melissa mentioned you in Projects','projects']].map((x,i)=><button key={x[0]} onClick={()=>{setPage(x[1] as Page);setNotice(false)}}><span className={i===0?'notif-dot unread':'notif-dot'}/><span><strong>{x[0]}</strong><small>{[4,18,42][i]} minutes ago</small></span></button>)}</div>}
     <SearchPalette open={palette} onClose={()=>setPalette(false)} setPage={setPage}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&<div className="toast"><span><Icon name="check" size={15}/></span>{toast}</div>}
   </div>;
