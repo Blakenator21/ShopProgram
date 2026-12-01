@@ -13,7 +13,8 @@ export interface Segment { start:string; end?:string; crew:number }
 export interface Task {
   id:string; order:string; moId?:string; jobId:string; sequence:string; dept:string; operation:string; item:string;
   required:number; unit:string; done:number; passed:number; held:number; qc:boolean; state:TaskState; due:string;
-  plannedHours:number; segments:Segment[]; rank?:number; blocker?:string; worksheet?:string;
+  plannedHours:number; segments:Segment[]; rank?:number; blocker?:string|{reason:string;owner:string}; worksheet?:string;
+  step:number; group?:string; route?:string; ops?:string[]; opsDone?:boolean[];
 }
 
 export const jobs:Job[] = [
@@ -50,7 +51,7 @@ export const seedMOs:MO[] = [
 export function jobOf(id:string){return jobs.find(j=>j.id===id) || jobs[0]}
 export function personOf(id:string){return people.find(p=>p.id===id)?.name || 'Unassigned'}
 export const deptInfo:Record<string,{lead:string}> = {
-  'Shipping and Receiving':{lead:'Silvia'},'Rhino 1350':{lead:'Marcus Webb'},'Assembly Team 1':{lead:'Luis Ortega'},Specialty:{lead:'Dustin Hughes'}
+  'Shipping and Receiving':{lead:'Silvia'},'Rhino 1350':{lead:'Marcus Webb'},'Door Hardware Installation':{lead:'Corey Vega'},Specialty:{lead:'Dustin Hughes'},'Assembly Team 1':{lead:'Luis Ortega'},'Assembly Team 2':{lead:'Omar Haddad'},'ACM Panel':{lead:'Angel Sanders'},'Pre Glazed Systems':{lead:'Isaac Rivera'},CMF:{lead:'Nate Simmons'}
 };
 
 export type MOKind='curtainwall'|'storefront'|'frontset'|'pbfc';
@@ -68,17 +69,40 @@ export function stationTimes(i:{kind:MOKind;stockLengths:number;horizontals:numb
 export function fmtMinutes(m:number){const h=Math.floor(m/60),r=Math.round(m%60);return h?(r?`${h}h ${r}m`:`${h}h`):`${r}m`}
 
 export function buildTasks(mos:MO[]):Task[]{
-  return mos.filter(m=>m.state!=='cancelled').flatMap(m=>{
+  const fromMOs=mos.filter(m=>m.state!=='cancelled').flatMap(m=>{
     const kind:MOKind=m.product.includes('PP & FC')?'pbfc':m.system==='Curtainwall'?'curtainwall':'storefront';
-    return stationTimes({kind,stockLengths:m.stockLengths,horizontals:m.horizontals,joints:m.joints,vinylFeet:m.vinylFeet}).map((s,i,all)=>{
+    const built=stationTimes({kind,stockLengths:m.stockLengths,horizontals:m.horizontals,joints:m.joints,vinylFeet:m.vinylFeet}).map((s,i,all)=>{
       const complete=m.state==='done'||(m.state==='progress'&&i<Math.floor(m.progress*all.length));
       const running=m.state==='progress'&&i===Math.floor(m.progress*all.length);
       const required=s.key==='sr'?6:s.key==='cut'?m.stockLengths:s.key==='route'?m.horizontals:s.key==='vinyl'?m.vinylFeet:m.frames;
       const state:TaskState=complete?'Complete':running?'Running':m.state==='planned'&&i===0?'Ready':'Planned';
       const done=complete?required:running?Math.max(1,Math.floor(required*.45)):0;
-      return {id:`WO-${m.id}-${i+1}`,order:m.ref,moId:m.id,jobId:m.jobId,sequence:m.sequence,dept:s.workCenter,operation:s.operation,item:`${m.frames} frames, ${m.product}`,required,unit:s.key==='cut'?'sticks':s.key==='route'?'pieces':s.key==='vinyl'?'lf':s.key==='sr'?'lines':'frames',done,passed:complete&&i===all.length-1?required:0,held:0,qc:i===all.length-1,state,due:m.due,plannedHours:Math.round(s.minutes*s.workers/6)/10,segments:running?[{start:'2026-11-24T07:15',crew:s.workers}]:complete?[{start:'2026-11-23T06:30',end:'2026-11-23T09:10',crew:s.workers}]:[],worksheet:i?`${m.ref.replace('WH/MO/','FAB-')} rev 1`:undefined};
-    })
-  })
+      const team=s.workCenter==='Assembly Team 1'&&Number(m.id)%2?'Assembly Team 2':s.workCenter;
+      return {id:`WO-${m.id}-${i+1}`,order:m.ref,moId:m.id,jobId:m.jobId,sequence:m.sequence,dept:team,operation:s.operation,item:`${m.frames} frames, ${m.product}`,required,unit:s.key==='cut'?'sticks':s.key==='route'?'pieces':s.key==='vinyl'?'lf':s.key==='sr'?'lines':'frames',done,passed:complete&&i===all.length-1?required:0,held:0,qc:i===all.length-1,state,due:m.due,plannedHours:Math.round(s.minutes*s.workers/6)/10,segments:running?[{start:'2026-11-24T07:15',crew:s.workers}]:complete?[{start:'2026-11-23T06:30',end:'2026-11-23T09:10',crew:s.workers}]:[],worksheet:i?`${m.ref.replace('WH/MO/','FAB-')} rev 1`:undefined,step:i+1,group:kind,route:kind};
+    });
+    if(kind!=='pbfc')built.push({id:`WO-${m.id}-load`,order:m.ref,moId:m.id,jobId:m.jobId,sequence:m.sequence,dept:Number(m.id)%2?'Assembly Team 2':'Assembly Team 1',operation:'Load to deliver',item:`${m.frames} frames, ${m.product}`,required:m.frames,unit:'frames',done:m.state==='done'?m.frames:0,passed:0,held:0,qc:false,state:m.state==='done'?'Complete':'Planned',due:m.due,plannedHours:Math.round(m.frames*.25*10)/10,segments:[],step:built.length+1,group:kind,route:kind});
+    return built;
+  });
+  const plans:{order:string;jobId:string;sequence:string;item:string;qty:number;unit:string;due:string;steps:[string,string,TaskState,boolean,string[]?][]}[]=[
+    {order:'DR-0041',jobId:'j5',sequence:'2',item:'Doors D101 to D112',qty:12,unit:'doors',due:'2026-11-30',steps:[['Shipping and Receiving','Receive doors, frames and hardware','Complete',false],['Door Hardware Installation','Door prep','Running',true,['Unwrap and measure','Fit DDDT','Notch on machine','Install hardware','Wrap doors']],['Assembly Team 2','Assemble frames','Ready',true]]},
+    {order:'DR-0043',jobId:'j3',sequence:'6',item:'Door frames DF1 to DF8',qty:8,unit:'openings',due:'2026-12-03',steps:[['Shipping and Receiving','Receive doors, frames and hardware','Ready',false],['Door Hardware Installation','Door prep','Planned',true,['Unwrap and measure','Fit DDDT','Notch on machine','Install hardware','Wrap doors']],['Assembly Team 2','Assemble frames','Planned',true]]},
+    {order:'SUN-0003',jobId:'j1',sequence:'5',item:'Sunshades SS-1 to SS-24',qty:24,unit:'pcs',due:'2026-12-01',steps:[['Shipping and Receiving','Pull the take off','Complete',false],['Specialty','Cut sunshades','Running',true]]},
+    {order:'ACM-0018',jobId:'j1',sequence:'4',item:'ACM panels P-401 to P-446',qty:46,unit:'panels',due:'2026-12-04',steps:[['Shipping and Receiving','Receive sheets and extrusions','Complete',false],['ACM Panel','Program, prep documents, cut panels','Running',true,['Program panels','Prep documents','Cut panels']],['Rhino 1350','Cut framing','Complete',false],['ACM Panel','Fab panels, crate, deliver','Planned',true]]},
+    {order:'ACM-0019',jobId:'j2',sequence:'3',item:'ACM panels P-301 to P-330',qty:30,unit:'panels',due:'2026-11-25',steps:[['Shipping and Receiving','Receive sheets and extrusions','Complete',false],['ACM Panel','Program, prep documents, cut panels','Complete',true,['Program panels','Prep documents','Cut panels']],['Rhino 1350','Cut framing','Complete',false],['ACM Panel','Fab panels, crate, deliver','Blocked',true,['Fab panels','Crate','Stage for delivery']]]},
+    {order:'PG-0007',jobId:'j2',sequence:'5A',item:'Pre-glazed units U1 to U18',qty:18,unit:'units',due:'2026-12-01',steps:[['Shipping and Receiving','Pull the take off','Complete',false],['Rhino 1350','Cut','Complete',false],['Assembly Team 2','Assemble','Awaiting QC',true],['Pre Glazed Systems','Install glass','Planned',true]]},
+    {order:'CMF-0112',jobId:'j1',sequence:'3',item:'Back pans BP-1 to BP-64',qty:64,unit:'pcs',due:'2026-11-27',steps:[['Shipping and Receiving','Receive sheet','Complete',false],['CMF','Make pans','Running',true,['Shear blanks','Notch corners','Brake legs','Weld corners if specified']],['Assembly Team 1','Install on frames','Planned',true]]},
+    {order:'CMF-0115',jobId:'j2',sequence:'4',item:'Shadow boxes SB-1 to SB-22',qty:22,unit:'pcs',due:'2026-12-02',steps:[['Shipping and Receiving','Receive sheet','Complete',false],['CMF','Make pans','Paused',true],['Assembly Team 1','Install on frames','Planned',true]]},
+    {order:'CMF-0118',jobId:'j4',sequence:'2',item:'Steel clips C-1 to C-180',qty:180,unit:'pcs',due:'2026-12-04',steps:[['Shipping and Receiving','Receive steel','Ready',false],['CMF','Make clips','Planned',true,['Cut to length','Punch or drill holes','Galvanize or paint if specified']]]},
+    {order:'CMF-0120',jobId:'j2',sequence:'4',item:'Sill flashing and head trims',qty:340,unit:'lf',due:'2026-11-30',steps:[['Shipping and Receiving','Receive coil','Complete',false],['CMF','Break profiles','Ready',true,['Shear blanks','Brake to profile','Hem, mark and bundle']]]},
+    {order:'CMF-0121',jobId:'j3',sequence:'6',item:'Tap plates TP-1 to TP-40',qty:40,unit:'pcs',due:'2026-12-03',steps:[['Shipping and Receiving','Receive plate','Planned',false],['CMF','Make tap plates','Planned',true,['Cut plates','Drill and tap','Deburr']]]},
+  ];
+  const filler=plans.flatMap((p,pi)=>p.steps.map(([dept,operation,state,qc,ops],i)=>{const done=state==='Complete'||state==='Awaiting QC'?p.qty:['Running','Paused','Blocked'].includes(state)?Math.round(p.qty*(.35+(pi%3)*.1)):0,parallel=p.order.startsWith('DR-')?[1,2,2][i]:p.order.startsWith('ACM-')?[1,2,2,3][i]:i+1;return{id:`WO-F${pi+1}-${i+1}`,order:p.order,jobId:p.jobId,sequence:p.sequence,dept,operation,item:p.item,required:p.qty,unit:p.unit,done,passed:state==='Complete'&&qc?p.qty:0,held:0,qc,state,due:p.due,plannedHours:Math.round(p.qty*(i+1)*.15*10)/10,segments:state==='Running'?[{start:`2026-11-24T${String(7+pi%3).padStart(2,'0')}:15`,crew:dept.includes('Assembly')?4:2}]:state==='Complete'?[{start:'2026-11-23T06:30',end:'2026-11-23T09:10',crew:2}]:[],worksheet:i?`${p.order} rev 1`:undefined,step:parallel,group:p.order.split('-')[0].toLowerCase(),route:p.order,ops,opsDone:ops?.map((_,n)=>n<Math.ceil(ops.length/2)),blocker:state==='Blocked'?{reason:'Waiting on revised panel layout from the PM (P-318 to P-322)',owner:'Tasha Greene'}:undefined} as Task}));
+  const all=[...fromMOs,...filler];
+  const stale=all.find(t=>t.moId==='00333'&&t.dept==='Rhino 1350'&&t.state==='Running');if(stale)stale.segments=[{start:'2026-11-23T14:00',crew:2}];
+  const awaiting=all.find(t=>t.moId==='00334'&&t.dept.startsWith('Assembly')&&t.operation!=='Load to deliver');if(awaiting){awaiting.state='Awaiting QC';awaiting.done=awaiting.required;awaiting.segments=awaiting.segments.map(s=>s.end?s:{...s,end:'2026-11-24T09:30'})}
+  const blocked=all.find(t=>t.moId==='00331'&&t.operation.toLowerCase().includes('end mill'));if(blocked){blocked.state='Blocked';blocked.blocker={reason:'End mill bit broke on the router, replacement ordered',owner:'Marcus Webb'}}
+  const crewChange=all.find(t=>t.moId==='00332'&&t.dept.startsWith('Assembly')&&t.operation!=='Load to deliver');if(crewChange)crewChange.segments=[...crewChange.segments.filter(s=>s.end),{start:'2026-11-24T06:45',end:'2026-11-24T08:45',crew:3},{start:'2026-11-24T08:45',crew:2}];
+  return all;
 }
 
 export function moDetail(m:MO){

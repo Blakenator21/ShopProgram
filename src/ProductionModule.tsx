@@ -4,9 +4,11 @@ import {
   buildTasks, deptInfo, fmtMinutes, jobOf, jobs, moDetail, people, personOf, seedMOs, stationTimes,
   type MO, type MOKind, type MOState, type Product, type SystemType, type Task, type TaskState,
 } from './production-data';
+import { useProduction } from './production-store';
+import { ShopFloorView } from './ShopFloorView';
 
 export type ProductionPage = 'shop'|'orders'|'groups'|'workorders'|'todo'|'time'|'new'|'detail';
-const EXTRA_KEY='mo.extra.v1', STATE_KEY='mo.state.v1', TASK_KEY='production.tasks.v2';
+const EXTRA_KEY='mo.extra.v1', STATE_KEY='mo.state.v1';
 const stateLabel:Record<MOState,string>={draft:'Draft',confirmed:'Confirmed',planned:'Planned',progress:'In progress',done:'Done',cancelled:'Cancelled'};
 const openStates:TaskState[]=['Planned','Ready','Running','Paused','Blocked','Awaiting QC'];
 
@@ -20,10 +22,8 @@ function useProductionData(){
   const [extra,setExtra]=useStored<MO[]>(EXTRA_KEY,[]);
   const [states,setStates]=useStored<Record<string,MOState>>(STATE_KEY,{});
   const base=useMemo(()=>[...seedMOs,...extra].map(m=>({...m,state:states[m.id]||m.state})),[extra,states]);
-  const [changes,setChanges]=useStored<Record<string,Task>>(TASK_KEY,{});
-  const tasks=useMemo(()=>buildTasks(base).map(t=>changes[t.id]||t),[base,changes]);
-  const saveTask=(t:Task)=>setChanges(c=>({...c,[t.id]:t}));
-  const saveTasks=(list:Task[])=>setChanges(c=>({...c,...Object.fromEntries(list.map(t=>[t.id,t]))}));
+  const seeds=useMemo(()=>buildTasks(base),[base]);
+  const {tasks,save:saveTask,saveMany:saveTasks}=useProduction(seeds);
   return {mos:base,extra,setExtra,states,setStates,tasks,saveTask,saveTasks};
 }
 const short=(d:string)=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
@@ -33,15 +33,16 @@ const labor=(t:Task)=>t.segments.reduce((a,s)=>a+Math.max(0,(new Date((s.end||'2
 export function ProductionModule({view,onView}:{view:ProductionPage;onView:(v:ProductionPage)=>void}){
   const data=useProductionData();
   const [selected,setSelected]=useState<string|null>(null);
+  const [selectedTask,setSelectedTask]=useState<string|null>(null);
   if(view==='new') return <NewMO data={data} onCancel={()=>onView('orders')} onSaved={id=>{setSelected(id);onView('detail')}}/>;
   if(view==='detail'&&selected){const mo=data.mos.find(m=>m.id===selected);if(mo)return <MODetail mo={mo} data={data} onBack={()=>onView('orders')} onDuplicate={()=>onView('new')}/>}
   const openMO=(id:string)=>{setSelected(id);onView('detail')};
   if(view==='orders')return <MOList data={data} onOpen={openMO} onNew={()=>onView('new')}/>;
   if(view==='groups')return <ProductGroups tasks={data.tasks} onOpenTask={()=>onView('workorders')}/>;
-  if(view==='workorders')return <WorkOrders data={data}/>;
+  if(view==='workorders')return <WorkOrders data={data} initialSelected={selectedTask}/>;
   if(view==='todo')return <Todo data={data}/>;
   if(view==='time')return <TimeTracking tasks={data.tasks}/>;
-  return <ShopFloor data={data} onOpen={openMO}/>;
+  return <ShopFloorView data={data} onOpenMO={openMO} onOpenTask={id=>{setSelectedTask(id);onView('workorders')}}/>;
 }
 
 type Data=ReturnType<typeof useProductionData>;
@@ -118,8 +119,8 @@ function NewMO({data,onCancel,onSaved}:{data:Data;onCancel:()=>void;onSaved:(id:
 function FormSection({n,title,desc,children}:{n:string;title:string;desc:string;children:ReactNode}){return <section className="form-section"><header><span>{n}</span><div><h2>{title}</h2><p>{desc}</p></div></header><div>{children}</div></section>}
 function Field({label,children}:{label:string;children:ReactNode}){return <label className="prod-field"><span>{label}</span>{children}</label>}
 
-function WorkOrders({data}:{data:Data}){
-  const [q,setQ]=useState(''),[dept,setDept]=useState(''),[state,setState]=useState('open'),[selected,setSelected]=useState<string|null>(null);
+function WorkOrders({data,initialSelected}:{data:Data;initialSelected?:string|null}){
+  const [q,setQ]=useState(''),[dept,setDept]=useState(''),[state,setState]=useState('open'),[selected,setSelected]=useState<string|null>(initialSelected||null);
   const rows=data.tasks.filter(t=>(!q||`${t.id} ${t.order} ${jobOf(t.jobId).number} ${t.operation}`.toLowerCase().includes(q.toLowerCase()))&&(!dept||t.dept===dept)&&(state===''||(state==='open'?openStates.includes(t.state):t.state===state)));
   const task=data.tasks.find(t=>t.id===selected);
   return <div className="page production-page"><PageHead title="Work orders & QC" subtitle={`${data.tasks.filter(t=>t.state==='Running').length} running, ${data.tasks.filter(t=>t.state==='Awaiting QC').length} waiting on QC, ${data.tasks.filter(t=>t.state==='Blocked').length} blocked.`}/><div className="mo-filters"><Field label="Search"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="WO, order, job"/></Field><Field label="Department"><select value={dept} onChange={e=>setDept(e.target.value)}><option value="">All departments</option>{Object.keys(deptInfo).map(d=><option key={d}>{d}</option>)}</select></Field><Field label="State"><select value={state} onChange={e=>setState(e.target.value)}><option value="open">All open</option><option value="">Everything</option>{['Planned','Ready','Running','Paused','Blocked','Awaiting QC','Complete'].map(s=><option key={s}>{s}</option>)}</select></Field></div><div className="workorder-layout"><section className="table-panel"><div className="table-wrap"><table><thead><tr><th>Work order</th><th>Job</th><th>Department</th><th>Operation</th><th>Done / required</th><th>State</th><th>Labor h</th><th>Due</th></tr></thead><tbody>{rows.map(t=><tr className={selected===t.id?'selected':''} onClick={()=>setSelected(t.id)} key={t.id}><td><strong>{t.id}</strong><small className="cell-sub">{t.order}</small></td><td>{jobOf(t.jobId).number} seq {t.sequence}</td><td>{t.dept}</td><td>{t.operation}</td><td>{t.done}/{t.required} {t.unit}</td><td><Status>{t.state}</Status></td><td>{labor(t).toFixed(1)} / {t.plannedHours}</td><td>{short(t.due)}</td></tr>)}</tbody></table></div></section>{task&&<TaskPanel task={task} data={data} close={()=>setSelected(null)}/>}</div></div>;
@@ -132,14 +133,14 @@ function TaskPanel({task:t,data,close}:{task:Task;data:Data;close:()=>void}){
   const record=()=>data.saveTask({...t,done:Math.min(t.required,t.done+qty)});
   const block=()=>{if(reason.trim())data.saveTask({...t,state:'Blocked',blocker:reason,segments:t.segments.map(s=>s.end?s:{...s,end:stamp()})})};
   const qc=()=>data.saveTask({...t,passed:t.done,state:t.done>=t.required?'Complete':t.state});
-  return <aside className="task-panel"><header><span><strong>{t.id}</strong><small>{t.dept}, {t.operation}</small></span><button onClick={close}><Icon name="close"/></button></header><div className="task-stats"><span><b>{t.done}/{t.required}</b><small>Done, {t.unit}</small></span><span><b>{labor(t).toFixed(1)}</b><small>Labor hours</small></span><span><b>{short(t.due)}</b><small>Due</small></span></div><div className="task-controls"><button onClick={running?pause:start}>{running?'Pause':'Start'}</button><button disabled={t.done>=t.required} onClick={record}>Record qty</button><button disabled={t.done<t.required} onClick={()=>data.saveTask({...t,state:t.qc?'Awaiting QC':'Complete'})}>Complete</button><button disabled={!t.qc||t.state!=='Awaiting QC'} onClick={qc}>Pass QC</button></div><div className="qty-control"><label>Add quantity <input type="number" min="1" max={t.required-t.done} value={qty} onChange={e=>setQty(Math.max(1,+e.target.value))}/></label></div><div className="block-control"><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="What's blocking it?"/><button disabled={!reason.trim()} onClick={block}>Block task</button></div>{t.blocker&&<div className="blocker"><strong>Blocked</strong><p>{t.blocker}</p><small>Owner: {deptInfo[t.dept]?.lead}</small></div>}<div className="timer-history"><h3>Timer history</h3>{t.segments.length?t.segments.map((s,i)=><div key={i}><span>{s.start.slice(0,10)}</span><span>{s.start.slice(11)} – {s.end?.slice(11)||'Running'}</span><b>Crew {s.crew}</b></div>):<p>Not started.</p>}</div></aside>;
+  return <aside className="task-panel"><header><span><strong>{t.id}</strong><small>{t.dept}, {t.operation}</small></span><button onClick={close}><Icon name="close"/></button></header><div className="task-stats"><span><b>{t.done}/{t.required}</b><small>Done, {t.unit}</small></span><span><b>{labor(t).toFixed(1)}</b><small>Labor hours</small></span><span><b>{short(t.due)}</b><small>Due</small></span></div><div className="task-controls"><button onClick={running?pause:start}>{running?'Pause':'Start'}</button><button disabled={t.done>=t.required} onClick={record}>Record qty</button><button disabled={t.done<t.required} onClick={()=>data.saveTask({...t,state:t.qc?'Awaiting QC':'Complete'})}>Complete</button><button disabled={!t.qc||t.state!=='Awaiting QC'} onClick={qc}>Pass QC</button></div><div className="qty-control"><label>Add quantity <input type="number" min="1" max={t.required-t.done} value={qty} onChange={e=>setQty(Math.max(1,+e.target.value))}/></label></div><div className="block-control"><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="What's blocking it?"/><button disabled={!reason.trim()} onClick={block}>Block task</button></div>{t.blocker&&<div className="blocker"><strong>Blocked</strong><p>{typeof t.blocker==='string'?t.blocker:t.blocker.reason}</p><small>Owner: {typeof t.blocker==='string'?deptInfo[t.dept]?.lead:t.blocker.owner}</small></div>}<div className="timer-history"><h3>Timer history</h3>{t.segments.length?t.segments.map((s,i)=><div key={i}><span>{s.start.slice(0,10)}</span><span>{s.start.slice(11)} – {s.end?.slice(11)||'Running'}</span><b>Crew {s.crew}</b></div>):<p>Not started.</p>}</div></aside>;
 }
 
 function Todo({data}:{data:Data}){
   const depts=Object.keys(deptInfo),[dept,setDept]=useState('Assembly Team 1');
   const rows=data.tasks.filter(t=>t.dept===dept&&openStates.includes(t.state)).sort((a,b)=>(a.rank??999)-(b.rank??999)||a.due.localeCompare(b.due));
   const move=(i:number,d:number)=>{const next=[...rows],target=i+d;if(target<0||target>=rows.length)return;[next[i],next[target]]=[next[target],next[i]];data.saveTasks(next.map((t,n)=>({...t,rank:n})))};
-  return <div className="page production-page"><PageHead title="To-do list" subtitle="Department queues in the order the shop should work them."/><div className="dept-tabs">{depts.map(d=><button className={d===dept?'active':''} onClick={()=>setDept(d)} key={d}>{d}<b>{data.tasks.filter(t=>t.dept===d&&openStates.includes(t.state)).length}</b></button>)}</div><section className="table-panel"><div className="table-wrap"><table><thead><tr><th>Priority</th><th>Job / release</th><th>Item / task</th><th>Ready / required</th><th>Due</th><th>Condition</th><th>Move</th></tr></thead><tbody>{rows.map((t,i)=><tr key={t.id}><td><strong>{i+1}</strong></td><td><strong>{jobOf(t.jobId).number} seq {t.sequence}</strong><small className="cell-sub">{jobOf(t.jobId).name}</small></td><td><strong>{t.item}</strong><small className="cell-sub">{t.operation}, {t.order}</small></td><td>{Math.max(0,t.required-t.done)} / {t.required-t.done} {t.unit}</td><td>{short(t.due)}</td><td><Status>{t.state}</Status> {t.blocker|| (t.state==='Running'?'Running now':'Ready to start')}</td><td><button className="row-action" disabled={i===0} onClick={()=>move(i,-1)}>↑</button> <button className="row-action" disabled={i===rows.length-1} onClick={()=>move(i,1)}>↓</button></td></tr>)}</tbody></table></div></section></div>;
+  return <div className="page production-page"><PageHead title="To-do list" subtitle="Department queues in the order the shop should work them."/><div className="dept-tabs">{depts.map(d=><button className={d===dept?'active':''} onClick={()=>setDept(d)} key={d}>{d}<b>{data.tasks.filter(t=>t.dept===d&&openStates.includes(t.state)).length}</b></button>)}</div><section className="table-panel"><div className="table-wrap"><table><thead><tr><th>Priority</th><th>Job / release</th><th>Item / task</th><th>Ready / required</th><th>Due</th><th>Condition</th><th>Move</th></tr></thead><tbody>{rows.map((t,i)=><tr key={t.id}><td><strong>{i+1}</strong></td><td><strong>{jobOf(t.jobId).number} seq {t.sequence}</strong><small className="cell-sub">{jobOf(t.jobId).name}</small></td><td><strong>{t.item}</strong><small className="cell-sub">{t.operation}, {t.order}</small></td><td>{Math.max(0,t.required-t.done)} / {t.required-t.done} {t.unit}</td><td>{short(t.due)}</td><td><Status>{t.state}</Status> {t.blocker?(typeof t.blocker==='string'?t.blocker:t.blocker.reason):(t.state==='Running'?'Running now':'Ready to start')}</td><td><button className="row-action" disabled={i===0} onClick={()=>move(i,-1)}>↑</button> <button className="row-action" disabled={i===rows.length-1} onClick={()=>move(i,1)}>↓</button></td></tr>)}</tbody></table></div></section></div>;
 }
 
 function TimeTracking({tasks}:{tasks:Task[]}){
