@@ -1,11 +1,34 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ProductionModule, type ProductionPage } from './ProductionModule';
-import { ProjectsModule, type ProjectsPage } from './ProjectsModule';
-import { InventoryModule, type InventoryPage } from './InventoryModule';
+import { FindAnything, PinnedPages, RuleWatch, SettingsHost } from './Personal';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { ProductionPage } from './ProductionModule';
+import type { ProjectsPage } from './ProjectsModule';
+import type { InventoryPage } from './InventoryModule';
+import type { PurchasePage } from './PurchaseModule';
+// Audit 12/4: each app's code loads when it is first opened, instead of all at start-up.
+const ProductionModule = lazy(() => import('./ProductionModule').then(m => ({ default: m.ProductionModule })));
+const ProjectsModule = lazy(() => import('./ProjectsModule').then(m => ({ default: m.ProjectsModule })));
+const InventoryModule = lazy(() => import('./InventoryModule').then(m => ({ default: m.InventoryModule })));
+const PurchaseModule = lazy(() => import('./PurchaseModule').then(m => ({ default: m.PurchaseModule })));
+const DataCenter = lazy(() => import('./DataCenter').then(m => ({ default: m.DataCenter })));
 import { AttendanceMenu, EmployeesModule, type EmployeePage } from './EmployeesModule';
-import { CommandPalette, ContactsModule, HomeDashboard as WorkingHome, MyWork, TeamsModule, noticeSeed, type AppNotice, type ContactsPage, type PortalTarget, type TeamsPage } from './CollaborationModule';
+import { LivePill, LiveShopEngine } from './LiveShopEngine';
+import { HomeCustom } from './HomeCustom';
+import { GroupedNav } from './Nav';
+import { TableEnhancer } from './TableEnhancer';
+import { GlobalPeek } from './Peek';
+import { GlobalUndo } from './Undo';
+import './Polish.css';
+import './Refine.css';
+import { QoL } from './QoL';
+import { SuccessBurst } from './LiveShop';
+import { ask, AskHost, NumberFieldFix, SafetyGuard, useDismiss } from './Shared';
+import { DataHost } from './DataIO';
+import { BuyWatch } from './Buying';
+import { openVendorDraft } from './buy-store';
+import { seedMOs } from './production-data';
+import { CommandPalette, ContactsModule, HomeDashboard as WorkingHome, MyWork, TeamsModule, myWorkTasks, noticeSeed, type AppNotice, type ContactsPage, type PortalTarget, type TeamsPage } from './CollaborationModule';
 
-type Page = 'home' | 'mywork' | 'projects' | 'production' | 'inventory' | 'employees' | 'teams' | 'contacts';
+type Page = 'home' | 'mywork' | 'projects' | 'production' | 'inventory' | 'purchase' | 'employees' | 'teams' | 'contacts' | 'data';
 type IconName =
   | 'grid'
   | 'briefcase'
@@ -24,7 +47,8 @@ type IconName =
   | 'file'
   | 'filter'
   | 'more'
-  | 'menu';
+  | 'menu'
+  | 'cart';
 
 const paths: Record<IconName, ReactNode> = {
   grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
@@ -45,6 +69,7 @@ const paths: Record<IconName, ReactNode> = {
   filter: <path d="M4 5h16l-6 7v6l-4 2v-8z"/>,
   more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
   menu: <path d="M4 7h16M4 12h16M4 17h16"/>,
+  cart: <><path d="M3 4h2l2.4 11h11.2L21 8H6.3"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></>,
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
@@ -71,6 +96,7 @@ const apps: { id: Page; label: string; icon: IconName; description: string }[] =
   { id: 'employees', label: 'Employees', icon: 'users', description: 'Attendance and team records' },
   { id: 'production', label: 'Production', icon: 'factory', description: 'Orders and shop floor' },
   { id: 'inventory', label: 'Inventory', icon: 'boxes', description: 'Stock, receipts and deliveries' },
+  { id: 'purchase', label: 'Purchase', icon: 'cart', description: 'Orders to vendors and what is still coming' },
   { id: 'teams', label: 'Teams', icon: 'message', description: 'Channels, chat and files' },
   { id: 'contacts', label: 'Contacts', icon: 'users', description: 'Vendors and company directory' },
 ];
@@ -78,15 +104,17 @@ const apps: { id: Page; label: string; icon: IconName; description: string }[] =
 const subnav: Record<Page, string[]> = {
   home: [],
   mywork: [],
-  projects: ['Projects', 'Overview', 'Workflow', 'Sequences & elevations', 'Documents', 'Drawings', 'Directory'],
-  production: ['Shop floor', 'Manufacturing orders', 'Product groups', 'Work orders & QC', 'To-do list', 'Time tracking'],
+  projects: ['Projects', 'Overview', 'Workflow', 'Sequences & elevations', 'Documents', 'Directory', 'Review', 'Labor budgets', 'Status log', 'Order confirmations', 'Packing lists', 'Pictures', 'Fabrication issues'],
+  production: ['Shop floor', 'Manufacturing orders', 'Product groups', 'Work orders & QC', 'To-do list', 'Time tracking', 'Planning', 'Work centers', 'CMF quotes'],
+  purchase: [],
   inventory: ['Overview', 'Receipts', 'Delivery orders', 'Internal transfers', 'Pick components', 'Stock', 'Order confirmations', 'Take offs', 'Inspection reports', 'Job tracking', 'Drops', 'Supplies', 'Truck loads', 'Racks & locations', 'Products'],
   employees: ['Attendance', 'Kiosk mode', 'Timesheets', 'Directory', 'Missed & late days', 'Vacation & holidays', 'Saturdays worked', 'Evaluations', 'Pay rates'],
   teams: ['Channels', 'Chat', 'Activity', 'Calendar', 'Files'],
   contacts: ['Contacts', 'Company directory'],
+  data: [],
 };
-const productionTabs:ProductionPage[]=['shop','orders','groups','workorders','todo','time'];
-const projectTabs:ProjectsPage[]=['list','overview','workflow','schedule','documents','drawings','directory'];
+const productionTabs:ProductionPage[]=['shop','orders','groups','workorders','todo','time','planning','workcenters','cmf'];
+const projectTabs:ProjectsPage[]=['list','overview','workflow','schedule','documents','directory','review','budgets','statuslog','confirmations','packing','pictures','issues'];
 const inventoryTabs:InventoryPage[]=['overview','receipts','deliveries','internal','pick','stock','confirmations','takeoffs','inspections','tracking','drops','supplies','loads','locations','products'];
 const employeeTabs:EmployeePage[]=['attendance','kiosk','timesheets','directory','missed','timeoff','saturdays','evaluations','rates'];
 const teamsTabs:TeamsPage[]=['channels','chat','activity','calendar','files'];
@@ -112,7 +140,7 @@ const inventoryRows = [
   { ref: 'WH/IN/00418', type: 'Receipt', partner: 'Kawneer Company', job: '24-116', scheduled: 'Today, 10:30 AM', state: 'Ready' },
   { ref: 'WH/OUT/00291', type: 'Delivery', partner: 'Burnet Marketplace', job: '24-116', scheduled: 'Today, 1:00 PM', state: 'Waiting' },
   { ref: 'WH/IN/00419', type: 'Receipt', partner: 'Oldcastle BE', job: '24-120', scheduled: 'Tomorrow, 8:00 AM', state: 'Ready' },
-  { ref: 'WH/INT/00176', type: 'Internal', partner: 'Rack A → Assembly', job: '24-124', scheduled: 'Nov 27', state: 'Draft' },
+  { ref: 'WH/INT/00176', type: 'Internal', partner: 'Rack A1 → Assembly', job: '24-124', scheduled: 'Nov 27', state: 'Draft' },
   { ref: 'WH/PICK/00304', type: 'Pick', partner: 'Rhino 1350', job: '24-116', scheduled: 'Nov 27', state: 'Ready' },
 ];
 
@@ -128,14 +156,19 @@ const employees = [
 export function Status({ children }: { children: ReactNode }) {
   const text = String(children).toLowerCase();
   const tone = text.includes('hold') || text === 'on hold' ? 'danger' : text.includes('progress') || text.includes('clocked') ? 'active' : text === 'done' || text === 'ready' || text === 'released' ? 'success' : 'neutral';
-  return <span className={`status ${tone}`}><span className="status-dot"/>{children}</span>;
+  // Statuses read the same everywhere: first letter capital ("ready" shows as "Ready").
+  const label = typeof children === 'string' && children ? children[0].toUpperCase() + children.slice(1) : children;
+  return <span className={`status ${tone}`}><span className="status-dot"/>{label}</span>;
 }
 
-export function Button({ children, icon, secondary, onClick, disabled }: { children: ReactNode; icon?: IconName; secondary?: boolean; onClick?: () => void; disabled?: boolean }) {
-  return <button type="button" className={secondary ? 'button secondary' : 'button'} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={15}/>} {children}</button>;
+/** why explains a disabled button on hover (what is still missing). */
+/** Messages that report a problem or a step still to do get the amber "!" instead of the green check. */
+const TOAST_WARN=/\b(couldn't|can't|cannot|isn't|wasn't|not |no |nothing|first|failed|error|short|missing|only|pick |choose |enter |already|blocked|over )/i;
+export function Button({ children, icon, secondary, onClick, disabled, why }: { children: ReactNode; icon?: IconName; secondary?: boolean; onClick?: () => void; disabled?: boolean; why?: string }) {
+  return <button type="button" className={secondary ? 'button secondary' : 'button'} onClick={onClick} disabled={disabled} title={disabled && why ? why : undefined}>{icon && <Icon name={icon} size={15}/>}{icon ? ' ' : ''}{children}</button>;
 }
 
-function Header({ page, setPage, productionView, setProductionView, projectsView, setProjectsView, inventoryView, setInventoryView, employeeView, setEmployeeView, teamsView, setTeamsView, contactsView, setContactsView, onSearch, onNotify, mobile, setMobile }: { page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; projectsView:ProjectsPage; setProjectsView:(v:ProjectsPage)=>void; inventoryView:InventoryPage; setInventoryView:(v:InventoryPage)=>void; employeeView:EmployeePage; setEmployeeView:(v:EmployeePage)=>void; teamsView:TeamsPage;setTeamsView:(v:TeamsPage)=>void;contactsView:ContactsPage;setContactsView:(v:ContactsPage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
+function Header({ page, setPage, productionView, setProductionView, projectsView, setProjectsView, inventoryView, setInventoryView, purchaseView, setPurchaseView, employeeView, setEmployeeView, teamsView, setTeamsView, contactsView, setContactsView, onSearch, onNotify, unread, mobile, setMobile }: { unread: number; page: Page; setPage: (p: Page) => void; productionView:ProductionPage; setProductionView:(v:ProductionPage)=>void; projectsView:ProjectsPage; setProjectsView:(v:ProjectsPage)=>void; inventoryView:InventoryPage; setInventoryView:(v:InventoryPage)=>void; purchaseView:PurchasePage; setPurchaseView:(v:PurchasePage)=>void; employeeView:EmployeePage; setEmployeeView:(v:EmployeePage)=>void; teamsView:TeamsPage;setTeamsView:(v:TeamsPage)=>void;contactsView:ContactsPage;setContactsView:(v:ContactsPage)=>void; onSearch: () => void; onNotify: () => void; mobile: boolean; setMobile: (x: boolean) => void }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [preferences,setPreferences]=useState(false);
   const [signedIn,setSignedIn]=useState(()=>localStorage.getItem('portal.session')!=='signed-out');
@@ -146,32 +179,43 @@ function Header({ page, setPage, productionView, setProductionView, projectsView
       <button className="mobile-menu" onClick={() => setMobile(!mobile)} aria-label="Open menu"><Icon name="menu"/></button>
       <button className="brand" onClick={() => setPage('home')}><span className="brand-mark">1C</span><span>First Choice Glass</span></button>
       <nav className="app-nav">
-        {apps.slice(0, 4).map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}>{a.label}</button>)}
+        {apps.slice(0, 5).map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}>{a.label}</button>)}
         <button className={page === 'teams' ? 'active' : ''} onClick={() => setPage('teams')}>Teams</button>
         <button className={page === 'contacts' ? 'active' : ''} onClick={() => setPage('contacts')}>Contacts</button>
       </nav>
       <div className="header-actions">
         <button className="search-trigger" onClick={onSearch}><Icon name="search" size={15}/><span>Search</span><kbd>Ctrl K</kbd></button>
+        <LivePill/>
         <AttendanceMenu openAttendance={()=>{setPage('employees');setEmployeeView('attendance')}}/>
-        <button className="icon-button dark" onClick={onNotify} aria-label="Notifications"><Icon name="bell" size={17}/><span className="badge">3</span></button>
+        <button className="icon-button dark" onClick={onNotify} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}><Icon name="bell" size={17}/>{unread > 0 && <span className="badge">{unread}</span>}</button>
         <button className="profile" onClick={() => setProfileOpen(!profileOpen)}><span className="avatar small">AM</span><span>{signedIn?'Anthony':'Signed out'}</span><Icon name="chevron" size={12}/></button>
       </div>
     </header>
     {profileOpen && <div className="profile-menu"><div><span className="avatar">AM</span><span><strong>Anthony Mendez</strong><small>Documentation admin</small></span></div><button onClick={() => { setPage('contacts');setContactsView('directory');setProfileOpen(false) }}>My profile</button><button onClick={() => setPreferences(!preferences)}>Preferences</button>{preferences&&<label className="profile-preference"><span>Row spacing</span><select defaultValue={localStorage.getItem('portal.density')||'standard'} onChange={e=>{localStorage.setItem('portal.density',e.target.value);document.documentElement.dataset.density=e.target.value}}><option value="compact">Compact</option><option value="standard">Standard</option><option value="roomy">Roomy</option></select></label>}<button onClick={() => {const next=!signedIn;setSignedIn(next);localStorage.setItem('portal.session',next?'signed-in':'signed-out');setProfileOpen(false);setPage('home')}}>{signedIn?'Sign out':'Sign in'}</button></div>}
-    {page !== 'home' && page !== 'mywork' && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===productionTabs[i] : page==='projects' ? projectsView===projectTabs[i] : page==='inventory' ? inventoryView===inventoryTabs[i] : page==='employees' ? employeeView===employeeTabs[i] : page==='teams' ? teamsView===teamsTabs[i] : page==='contacts' ? contactsView===contactsTabs[i] : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(productionTabs[i]);else if(page==='projects')setProjectsView(projectTabs[i]);else if(page==='inventory')setInventoryView(inventoryTabs[i]);else if(page==='employees')setEmployeeView(employeeTabs[i]);else if(page==='teams')setTeamsView(teamsTabs[i]);else if(page==='contacts')setContactsView(contactsTabs[i]);else setActiveSection(i) }}>{x}</button>)}</nav>}
+    {page !== 'home' && page !== 'mywork' && page !== 'data' && <GroupedNav page={page} label={apps.find(a => a.id === page)?.label ?? ''} view={page==='production'?productionView:page==='projects'?projectsView:page==='inventory'?inventoryView:page==='purchase'?purchaseView:page==='employees'?employeeView:page==='teams'?teamsView:contactsView} setView={v=>{if(page==='production')setProductionView(v as ProductionPage);else if(page==='projects')setProjectsView(v as ProjectsPage);else if(page==='inventory')setInventoryView(v as InventoryPage);else if(page==='purchase')setPurchaseView(v as PurchasePage);else if(page==='employees')setEmployeeView(v as EmployeePage);else if(page==='teams')setTeamsView(v as TeamsPage);else setContactsView(v as ContactsPage)}}/>}
+    {false && <nav className="subnav"><strong>{apps.find(a => a.id === page)?.label}</strong>{subnav[page].map((x, i) => <button className={(page==='production' ? productionView===productionTabs[i] : page==='projects' ? projectsView===projectTabs[i] : page==='inventory' ? inventoryView===inventoryTabs[i] : page==='employees' ? employeeView===employeeTabs[i] : page==='teams' ? teamsView===teamsTabs[i] : page==='contacts' ? contactsView===contactsTabs[i] : i === activeSection) ? 'active' : ''} key={x} onClick={() => { if(page==='production')setProductionView(productionTabs[i]);else if(page==='projects')setProjectsView(projectTabs[i]);else if(page==='inventory')setInventoryView(inventoryTabs[i]);else if(page==='employees')setEmployeeView(employeeTabs[i]);else if(page==='teams')setTeamsView(teamsTabs[i]);else if(page==='contacts')setContactsView(contactsTabs[i]);else setActiveSection(i) }}>{x}</button>)}</nav>}
   </>;
 }
 
+/** The sidebar numbers: open tasks on My work, and manufacturing orders still in Draft. */
+function readCounts() {
+  const stored = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback } catch { return fallback } };
+  const done = stored<string[]>('mywork.done.v1', []), states = stored<Record<string, string>>('mo.state.v1', {}), extra = stored<{ id: string; state: string }[]>('mo.extra.v1', []);
+  return { work: myWorkTasks.filter(t => !done.includes(t[1])).length, drafts: [...seedMOs, ...extra].filter(m => (states[m.id] ?? m.state) === 'draft').length };
+}
+
 function AppSidebar({ page, setPage, open, openKiosk }: { page: Page; setPage: (p: Page) => void; open: boolean; openKiosk:()=>void }) {
+  const [counts, setCounts] = useState(readCounts);
+  useEffect(() => { const timer = setInterval(() => setCounts(old => { const next = readCounts(); return next.work === old.work && next.drafts === old.drafts ? old : next }), 1500); return () => clearInterval(timer) }, []);
   return <aside className={`sidebar ${open ? 'open' : ''}`}>
     <div className="sidebar-section"><span className="sidebar-label">Workspace</span>
       <button className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}><Icon name="grid"/><span>Home</span></button>
-      <button className={page==='mywork'?'active':''} onClick={() => setPage('mywork')}><Icon name="check"/><span>My work</span><b>8</b></button>
+      <button className={page==='mywork'?'active':''} onClick={() => setPage('mywork')}><Icon name="check"/><span>My work</span>{counts.work > 0 && <b title="Open tasks">{counts.work}</b>}</button>
     </div>
     <div className="sidebar-section"><span className="sidebar-label">Apps</span>
-      {apps.map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}><Icon name={a.icon}/><span>{a.label}</span>{a.id === 'production' && <b>4</b>}</button>)}
+      {apps.map(a => <button key={a.id} className={page === a.id ? 'active' : ''} onClick={() => setPage(a.id)}><Icon name={a.icon}/><span>{a.label}</span>{a.id === 'production' && counts.drafts > 0 && <b title="Draft manufacturing orders">{counts.drafts}</b>}</button>)}
     </div>
-    <div className="sidebar-bottom"><button onClick={openKiosk}><Icon name="clock"/><span>Attendance kiosk</span></button><button onClick={() => notify('Settings opened for this prototype')}><Icon name="more"/><span>Settings</span></button></div>
+    <PinnedPages/><div className="sidebar-bottom"><button className={page === 'data' ? 'active' : ''} onClick={() => setPage('data')}><Icon name="file"/><span>Data Center</span></button><button onClick={openKiosk}><Icon name="clock"/><span>Attendance kiosk</span></button><button onClick={()=>window.dispatchEvent(new Event('portal-settings'))}><Icon name="grid"/><span>Settings</span></button></div>
   </aside>;
 }
 
@@ -224,8 +268,8 @@ function Facade() {
 }
 
 function DataToolbar({ search, setSearch, onNew, label }: { search: string; setSearch: (x:string)=>void; onNew:()=>void; label:string }) {
-  const [menu, setMenu] = useState<'filter'|'group'|null>(null);
-  return <div className="data-toolbar"><Button icon="plus" onClick={onNew}>New {label}</Button><div className="table-search"><Icon name="search" size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search records…"/></div><div className="toolbar-menu"><button className="tool-button" onClick={() => setMenu(menu === 'filter' ? null : 'filter')}><Icon name="filter" size={15}/> Filters</button>{menu === 'filter' && <div className="tool-popover"><button onClick={() => {setSearch('');setMenu(null)}}>Show all</button><button onClick={() => {setSearch('Ready');setMenu(null)}}>Ready</button><button onClick={() => {setSearch('In progress');setMenu(null)}}>In progress</button><button onClick={() => {setSearch('hold');setMenu(null)}}>Needs attention</button></div>}</div><div className="toolbar-menu"><button className="tool-button" onClick={() => setMenu(menu === 'group' ? null : 'group')}>Group by <Icon name="chevron" size={14}/></button>{menu === 'group' && <div className="tool-popover"><button onClick={() => {setMenu(null);notify('Grouped by status')}}>Status</button><button onClick={() => {setMenu(null);notify('Grouped by owner')}}>Owner</button><button onClick={() => {setMenu(null);notify('Default record order restored')}}>No grouping</button></div>}</div><span className="spacer"/><span className="record-count">1–5 of 5</span><button className="square-button" disabled aria-label="Previous page">‹</button><button className="square-button" disabled aria-label="Next page">›</button></div>;
+  const [menu, setMenu] = useState<'filter'|'group'|null>(null); useDismiss(!!menu, () => setMenu(null));
+  return <div className="data-toolbar"><Button icon="plus" onClick={onNew}>New {label}</Button><div className="table-search"><Icon name="search" size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search records…"/></div><div className="toolbar-menu" data-menu><button className="tool-button" onClick={() => setMenu(menu === 'filter' ? null : 'filter')}><Icon name="filter" size={15}/> Filters</button>{menu === 'filter' && <div className="tool-popover"><button onClick={() => {setSearch('');setMenu(null)}}>Show all</button><button onClick={() => {setSearch('Ready');setMenu(null)}}>Ready</button><button onClick={() => {setSearch('In progress');setMenu(null)}}>In progress</button><button onClick={() => {setSearch('hold');setMenu(null)}}>Needs attention</button></div>}</div><div className="toolbar-menu" data-menu><button className="tool-button" onClick={() => setMenu(menu === 'group' ? null : 'group')}>Group by <Icon name="chevron" size={14}/></button>{menu === 'group' && <div className="tool-popover"><button onClick={() => {setMenu(null);notify('Grouped by status')}}>Status</button><button onClick={() => {setMenu(null);notify('Grouped by owner')}}>Owner</button><button onClick={() => {setMenu(null);notify('Default record order restored')}}>No grouping</button></div>}</div><span className="spacer"/><span className="record-count">1–5 of 5</span><button className="square-button" disabled aria-label="Previous page">‹</button><button className="square-button" disabled aria-label="Next page">›</button></div>;
 }
 
 function Projects({ onNew, toast }: { onNew:()=>void; toast:(x:string)=>void }) {
@@ -289,7 +333,7 @@ function Employees({onNew}:{onNew:()=>void}) {
 function Teams(){
   const [channel,setChannel]=useState('Production'); const [text,setText]=useState(''); const [messages,setMessages]=useState([['CH','Chase Hall','Sequence 06 is programmed and ready for the Rhino. I attached the updated worksheet.','9:42 AM'],['MR','Marco Ruiz','Got it. We’ll move it over after the current batch clears.','9:51 AM'],['MT','Melissa Turner','Burnet delivery moved to 1:00 PM. Silvia has the revised packing list.','10:14 AM']]);
   const send=()=>{if(text.trim()){setMessages([...messages,['AM','Anthony Mendez',text,'Just now']]);setText('')}};
-  return <div className="teams-page"><aside className="channels"><div className="channels-head"><h2>Teams</h2><button onClick={()=>{const name=window.prompt('Channel name');if(name){setChannel(name);notify(`${name} channel created`)}}} aria-label="New channel"><Icon name="plus"/></button></div><div className="team-name"><span className="brand-mark">1C</span><strong>First Choice Glass</strong></div><span className="sidebar-label">CHANNELS</span>{['General','Production','Projects','Inventory & receiving','Safety','Announcements'].map(c=><button className={c===channel?'active':''} onClick={()=>setChannel(c)} key={c}><span>#</span>{c}{c==='Production'&&<b>3</b>}</button>)}</aside><main className="conversation"><div className="conversation-head"><div><h1># {channel}</h1><p>Shop coordination, updates and questions</p></div><Button secondary icon="file" onClick={()=>notify(`${channel} channel files opened`)}>Files</Button></div><div className="messages">{messages.map((m,i)=><div className="message" key={i}><span className="avatar">{m[0]}</span><div><strong>{m[1]} <small>{m[3]}</small></strong><p>{m[2]}</p>{i===0&&<button className="attachment" onClick={()=>notify('MO-00585-worksheet.pdf opened in the file viewer')}><Icon name="file"/><span><strong>MO-00585-worksheet.pdf</strong><small>PDF · 284 KB</small></span></button>}</div></div>)}</div><div className="message-composer"><textarea value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={`Message #${channel}`}/><div><button onClick={()=>chooseFile('*/*','attached to your next message')} aria-label="Attach file"><Icon name="file" size={16}/></button><span>Press Enter to send</span><Button onClick={send} disabled={!text.trim()}>Send</Button></div></div></main><aside className="team-details"><h2>Channel details</h2><p>Keep the shop informed about schedule changes, blockers and completed work.</p><h3>Members · 24</h3><div className="member-stack">{employees.slice(0,5).map(e=><div key={e.name}><span className="avatar tiny">{e.initials}</span><span><strong>{e.name}</strong><small>{e.role}</small></span></div>)}</div></aside></div>;
+  return <div className="teams-page"><aside className="channels"><div className="channels-head"><h2>Teams</h2><button onClick={async()=>{const name=await ask({title:'New channel',label:'Channel name',ok:'Create channel'});if(name){setChannel(name);notify(`${name} channel created`)}}} aria-label="New channel"><Icon name="plus"/></button></div><div className="team-name"><span className="brand-mark">1C</span><strong>First Choice Glass</strong></div><span className="sidebar-label">CHANNELS</span>{['General','Production','Projects','Inventory & receiving','Safety','Announcements'].map(c=><button className={c===channel?'active':''} onClick={()=>setChannel(c)} key={c}><span>#</span>{c}{c==='Production'&&<b>3</b>}</button>)}</aside><main className="conversation"><div className="conversation-head"><div><h1># {channel}</h1><p>Shop coordination, updates and questions</p></div><Button secondary icon="file" onClick={()=>notify(`${channel} channel files opened`)}>Files</Button></div><div className="messages">{messages.map((m,i)=><div className="message" key={i}><span className="avatar">{m[0]}</span><div><strong>{m[1]} <small>{m[3]}</small></strong><p>{m[2]}</p>{i===0&&<button className="attachment" onClick={()=>notify('MO-00585-worksheet.pdf opened in the file viewer')}><Icon name="file"/><span><strong>MO-00585-worksheet.pdf</strong><small>PDF · 284 KB</small></span></button>}</div></div>)}</div><div className="message-composer"><textarea value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={`Message #${channel}`}/><div><button onClick={()=>chooseFile('*/*','attached to your next message')} aria-label="Attach file"><Icon name="file" size={16}/></button><span>Press Enter to send</span><Button onClick={send} disabled={!text.trim()}>Send</Button></div></div></main><aside className="team-details"><h2>Channel details</h2><p>Keep the shop informed about schedule changes, blockers and completed work.</p><h3>Members · 24</h3><div className="member-stack">{employees.slice(0,5).map(e=><div key={e.name}><span className="avatar tiny">{e.initials}</span><span><strong>{e.name}</strong><small>{e.role}</small></span></div>)}</div></aside></div>;
 }
 
 function SearchPalette({open,onClose,setPage}:{open:boolean;onClose:()=>void;setPage:(p:Page)=>void}){
@@ -300,7 +344,7 @@ function SearchPalette({open,onClose,setPage}:{open:boolean;onClose:()=>void;set
 
 function NewRecord({open,onClose,page,onSave}:{open:boolean;onClose:()=>void;page:Page;onSave:(x:string)=>void}){
   const [name,setName]=useState(''); if(!open)return null;
-  const labels:Record<Page,string>={home:'record',mywork:'task',projects:'project',production:'manufacturing order',inventory:'transfer',employees:'attendance record',teams:'channel',contacts:'contact'};
+  const labels:Record<Page,string>={home:'record',mywork:'task',projects:'project',production:'manufacturing order',inventory:'transfer',purchase:'purchase order',employees:'attendance record',teams:'channel',contacts:'contact',data:'record'};
   return <div className="overlay" onMouseDown={onClose}><div className="modal" onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><div><span>CREATE</span><h2>New {labels[page]}</h2></div><button onClick={onClose}><Icon name="close"/></button></div><div className="form"><label><span>Name / reference</span><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={`Enter ${labels[page]} name`}/></label><div className="form-row"><label><span>Owner</span><select><option>Anthony Mendez</option><option>Melissa Turner</option><option>Ryan Cooper</option></select></label><label><span>Priority</span><select><option>Normal</option><option>High</option><option>Urgent</option></select></label></div><label><span>Notes</span><textarea placeholder="Add details for the team…"/></label></div><div className="modal-actions"><Button secondary onClick={onClose}>Cancel</Button><Button onClick={()=>{onSave(name||`New ${labels[page]}`);setName('')}}>Create {labels[page]}</Button></div></div></div>;
 }
 
@@ -309,20 +353,44 @@ function App() {
   const [productionView,setProductionView]=useState<ProductionPage>('shop');
   const [projectsView,setProjectsView]=useState<ProjectsPage>('list');
   const [inventoryView,setInventoryView]=useState<InventoryPage>('overview');
+  const [purchaseView,setPurchaseView]=useState<PurchasePage>('orders');
   const [employeeView,setEmployeeView]=useState<EmployeePage>('attendance');
   const [teamsView,setTeamsView]=useState<TeamsPage>('channels');
   const [contactsView,setContactsView]=useState<ContactsPage>('contacts');
   const [palette,setPalette]=useState(false); const [modal,setModal]=useState(false); const [mobile,setMobile]=useState(false); const [notice,setNotice]=useState(false); const [toast,setToast]=useState('');const [notices,setNotices]=useState<AppNotice[]>(()=>{try{return JSON.parse(localStorage.getItem('portal.notifications.v1')||'null')||noticeSeed}catch{return noticeSeed}});
   const setPage=(p:Page)=>{setPageState(p);localStorage.setItem('1cg-page',p);setMobile(false);window.scrollTo(0,0)};
-  useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPalette(true)}if(e.key==='Escape'){setPalette(false);setModal(false);setNotice(false)}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
+  useEffect(()=>{
+    // Ctrl/Cmd+K palette, Escape closes, and G-then-X navigation like the original portal.
+    const goKeys:Record<string,Page>={U:'purchase',P:'projects',E:'employees',M:'production',I:'inventory',C:'contacts',T:'teams',H:'home',W:'mywork'};
+    let pendingG=false,gTimer:number|undefined;
+    const typing=(t:EventTarget|null)=>t instanceof HTMLElement&&(t.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(t.tagName));
+    const key=(e:KeyboardEvent)=>{
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPalette(true);return}
+      if(e.key==='Escape'){setPalette(false);setModal(false);setNotice(false);return}
+      if(typing(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;
+      if(pendingG){pendingG=false;clearTimeout(gTimer);const target=goKeys[e.key.toUpperCase()];if(target){e.preventDefault();setPage(target)}return}
+      if(e.key.toLowerCase()==='g'){pendingG=true;gTimer=window.setTimeout(()=>{pendingG=false},1200)}
+    };
+    window.addEventListener('keydown',key);return()=>{window.removeEventListener('keydown',key);clearTimeout(gTimer)}},[]);
   useEffect(()=>{const handle=(e:Event)=>showToast((e as CustomEvent<string>).detail);window.addEventListener('portal-notify',handle);return()=>window.removeEventListener('portal-notify',handle)},[]);
   const showToast=(x:string)=>{setToast(x);setTimeout(()=>setToast(''),2600)};
-  const navigate=(target:PortalTarget)=>{const [base,detail]=target.split(':');setPage(base as Page);if(base==='projects'&&detail)setProjectsView(detail as ProjectsPage);if(base==='production'&&detail)setProductionView(detail as ProductionPage);if(base==='inventory'&&detail)setInventoryView(detail as InventoryPage);if(base==='employees'&&detail)setEmployeeView(detail as EmployeePage);if(base==='teams'&&detail)setTeamsView(detail as TeamsPage);if(base==='contacts'&&detail)setContactsView(detail as ContactsPage)};
+  const navigate=(target:PortalTarget)=>{const [base,detail]=target.split(':');setPage(base as Page);if(base==='projects'&&detail)setProjectsView(detail as ProjectsPage);if(base==='production'&&detail)setProductionView(detail as ProductionPage);if(base==='inventory'&&detail)setInventoryView(detail as InventoryPage);if(base==='purchase'&&detail)setPurchaseView(detail==='draft'?(openVendorDraft(target.split(':').slice(2).join(':'))?'po':'needs'):detail as PurchasePage);if(base==='employees'&&detail)setEmployeeView(detail as EmployeePage);if(base==='teams'&&detail)setTeamsView(detail as TeamsPage);if(base==='contacts'&&detail)setContactsView(detail as ContactsPage)};
+  // Undo restores saved data, then the page redraws from it.
+  const [remount,setRemount]=useState(0);
+  useEffect(()=>{const r=()=>setRemount(x=>x+1);window.addEventListener('portal-remount',r);return()=>window.removeEventListener('portal-remount',r)},[]);
+  useEffect(()=>{const go=(e:Event)=>navigate((e as CustomEvent<string>).detail as PortalTarget);window.addEventListener('portal-navigate',go);return()=>window.removeEventListener('portal-navigate',go)});
   const updateNotices=(next:AppNotice[])=>{setNotices(next);localStorage.setItem('portal.notifications.v1',JSON.stringify(next))};
-  const content=useMemo(()=>({home:<WorkingHome navigate={navigate}/>,mywork:<MyWork navigate={navigate}/>,projects:<ProjectsModule view={projectsView} onView={setProjectsView}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<InventoryModule view={inventoryView} onView={setInventoryView}/>,employees:<EmployeesModule view={employeeView} onView={setEmployeeView}/>,teams:<TeamsModule view={teamsView} onView={setTeamsView}/>,contacts:<ContactsModule view={contactsView}/>})[page],[page,productionView,projectsView,inventoryView,employeeView,teamsView,contactsView]);
-  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} projectsView={projectsView} setProjectsView={setProjectsView} inventoryView={inventoryView} setInventoryView={setInventoryView} employeeView={employeeView} setEmployeeView={setEmployeeView} teamsView={teamsView} setTeamsView={setTeamsView} contactsView={contactsView} setContactsView={setContactsView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile} openKiosk={()=>{setPage('employees');setEmployeeView('kiosk')}}/><main className="main">{content}</main></div>
+  // Several alerts can arrive together, so each one builds on the newest list. `replace` keeps one alert per target.
+  useEffect(()=>{
+    const change=(fn:(list:AppNotice[])=>AppNotice[])=>setNotices(list=>{const next=fn(list);if(next!==list)localStorage.setItem('portal.notifications.v1',JSON.stringify(next));return next});
+    const add=(e:Event)=>{const {replace,quiet,...d}=(e as CustomEvent<{title:string;body:string;target:PortalTarget;replace?:boolean;quiet?:boolean}>).detail,id=`n${Date.now()}${Math.random().toString(36).slice(2,6)}`,when=new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});change(list=>{const old=replace?list.find(n=>n.target===d.target):undefined;return [{...d,id,when,read:!!quiet&&!!old?.read},...list.filter(n=>n!==old)]})};
+    const clear=(e:Event)=>{const t=(e as CustomEvent<{target:string}>).detail.target;change(list=>list.some(n=>n.target===t)?list.filter(n=>n.target!==t):list)};
+    window.addEventListener('portal-notice',add);window.addEventListener('portal-notice-clear',clear);return()=>{window.removeEventListener('portal-notice',add);window.removeEventListener('portal-notice-clear',clear)}},[]);
+  const content=useMemo(()=>({home:<HomeCustom navigate={navigate}/>,mywork:<MyWork navigate={navigate}/>,projects:<ProjectsModule view={projectsView} onView={setProjectsView}/>,production:<ProductionModule view={productionView} onView={setProductionView}/>,inventory:<InventoryModule view={inventoryView} onView={setInventoryView}/>,purchase:<PurchaseModule view={purchaseView} onView={setPurchaseView}/>,employees:<EmployeesModule view={employeeView} onView={setEmployeeView}/>,teams:<TeamsModule view={teamsView} onView={setTeamsView}/>,contacts:<ContactsModule view={contactsView}/>,data:<DataCenter/>})[page],[page,productionView,projectsView,inventoryView,purchaseView,employeeView,teamsView,contactsView]);
+  return <div className="app"><Header page={page} setPage={setPage} productionView={productionView} setProductionView={setProductionView} projectsView={projectsView} setProjectsView={setProjectsView} inventoryView={inventoryView} setInventoryView={setInventoryView} purchaseView={purchaseView} setPurchaseView={setPurchaseView} employeeView={employeeView} setEmployeeView={setEmployeeView} teamsView={teamsView} setTeamsView={setTeamsView} contactsView={contactsView} setContactsView={setContactsView} onSearch={()=>setPalette(true)} onNotify={()=>setNotice(!notice)} unread={notices.filter(n=>!n.read).length} mobile={mobile} setMobile={setMobile}/><div className="shell"><AppSidebar page={page} setPage={setPage} open={mobile} openKiosk={()=>{setPage('employees');setEmployeeView('kiosk')}}/><main className="main" key={remount}><Suspense fallback={<div className="page" aria-busy="true" />}>{content}</Suspense></main></div>
     {notice&&<div className="notification-panel"><div><h2>Notifications</h2><button onClick={()=>setNotice(false)}><Icon name="close"/></button></div>{notices.some(n=>!n.read)&&<button className="mark-read" onClick={()=>updateNotices(notices.map(n=>({...n,read:true})))}>Mark all read</button>}{notices.map(n=><button key={n.id} onClick={()=>{updateNotices(notices.map(x=>x.id===n.id?{...x,read:true}:x));navigate(n.target);setNotice(false)}}><span className={!n.read?'notif-dot unread':'notif-dot'}/><span><strong>{n.title}</strong><small>{n.body} · {n.when}</small></span></button>)}</div>}
-    <CommandPalette open={palette} close={()=>setPalette(false)} navigate={navigate}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&<div className="toast"><span><Icon name="check" size={15}/></span>{toast}</div>}
+    <SuccessBurst/><LiveShopEngine navigate={t=>navigate(t as PortalTarget)}/><TableEnhancer/><GlobalPeek/><GlobalUndo/><QoL/><DataHost/><BuyWatch/><RuleWatch/><SettingsHost/><AskHost/><SafetyGuard/><NumberFieldFix/>
+    <FindAnything open={palette} close={()=>setPalette(false)}/><NewRecord open={modal} onClose={()=>setModal(false)} page={page} onSave={x=>{setModal(false);showToast(`${x} created successfully`)}}/>{toast&&(()=>{const warn=TOAST_WARN.test(toast);return <div className={`toast${warn?' toast-warn':''}`} role={warn?'alert':'status'}><span>{warn?<svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 6.5v7M12 17.5h.01"/></svg>:<Icon name="check" size={15}/>}</span>{toast}</div>})()}
   </div>;
 }
 

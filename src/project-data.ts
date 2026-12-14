@@ -1,17 +1,19 @@
+import { liveSeed, TODAY } from './today';
 import { jobs as baseJobs, people as basePeople } from './production-data';
 
 export type ProjectStage='Bidding'|'Preconstruction'|'Fabrication'|'Installation'|'Closeout'|'On hold';
 export type ReleaseStatus='Not released'|'Fab sheets in review'|'Released'|'In production'|'Shipped'|'Installed';
-export interface Elevation {id:string;name:string;system:'Curtain wall'|'Storefront';qty:number;panels:number;rows:number;fabSheet:boolean}
-export interface Sequence {id:string;name:string;area:string;status:ReleaseStatus;fabStart:string;shipDate:string;elevations:Elevation[];mos:{id:string;ref:string}[]}
+// Optional fields match Odoo's fab.sequence.line: floor, released / remaining qty, fabricated,
+// required and actual delivery dates, comments. When missing they're worked out from the status.
+export interface Elevation {id:string;name:string;system:'Curtain wall'|'Storefront';qty:number;panels:number;rows:number;fabSheet:boolean;floor?:string;released?:number;fabricated?:boolean;comment?:string;required?:string;actual?:string}
+export interface Sequence {id:string;name:string;area:string;status:ReleaseStatus;fabStart:string;shipDate:string;elevations:Elevation[];mos:{id:string;ref:string}[];requiredDelivery?:string;actualDelivery?:string;comments?:string}
 export interface DocFile {id:string;name:string;type:string;size:string;modified:string;by:string}
 export interface Folder {id:string;name:string;folders:Folder[];files:DocFile[]}
-export interface Drawing {id:string;number:string;title:string;discipline:string;revision:number;set:string;drawingDate:string;received:string;status:string}
 export interface Contact {id:string;name:string;initials:string;company:string;title:string;email:string;phone:string;permission:string}
 export interface Company {id:string;name:string;trade:string;address:string;phone:string;people:number}
 export interface Project {
   id:string;number:string;name:string;gc:string;color:string;pm:string;stage:ProjectStage;address:string;architect:string;owner:string;
-  contractValue:number;start:string;finish:string;systems:string[];sequencesList:Sequence[];documents:Folder;drawings:Drawing[];contacts:Contact[];companies:Company[];
+  contractValue:number;start:string;finish:string;systems:string[];sequencesList:Sequence[];documents:Folder;contacts:Contact[];companies:Company[];
 }
 const details:Record<string,[string,string,string,number,string,string[]]>={
   j1:['200 Patrick Square Blvd, Clemson, SC','McMillan Pazdan Smith','MUSC Health',2480000,'2026-08-03',['Curtain wall','Storefront','Entrances']],
@@ -32,11 +34,11 @@ function sequences(id:string,count:number,start:string):Sequence[]{
     const name=id==='j2'&&i===4?'5A':String(i+1),status=statuses[Math.min(5,Math.max(0,i-(id==='j7'?5:1)+1))];
     const elevs=Array.from({length:3+(i%3)},(_,k)=>({id:`${id}-s${i+1}-e${k}`,name:`${name.replace(/\D/g,'')||name} / ${'ABCDE'[i%5]}${10+k+i}`,system:(id==='j4'||id==='j8'||k===3?'Storefront':'Curtain wall') as 'Curtain wall'|'Storefront',qty:k===0?2:1,panels:2+(k%4),rows:1+(k%3),fabSheet:status!=='Not released'&&!(status==='Fab sheets in review'&&k===2)}));
     const num=330+i+(id.charCodeAt(1)%4)*3;
-    return {id:`${id}-s${i+1}`,name,area:areas[i%areas.length],status,fabStart:addDays('2026-11-24',(i-2)*9),shipDate:addDays('2026-11-24',(i-2)*9+8),elevations:elevs,mos:['Released','In production','Shipped','Installed'].includes(status)?[{id:String(num).padStart(5,'0'),ref:`WH/MO/${String(num).padStart(5,'0')}`}]:[]};
+    return {id:`${id}-s${i+1}`,name,area:areas[i%areas.length],status,fabStart:addDays(TODAY,(i-2)*9),shipDate:addDays(TODAY,(i-2)*9+8),elevations:elevs,mos:['Released','In production','Shipped','Installed'].includes(status)?[{id:String(num).padStart(5,'0'),ref:`WH/MO/${String(num).padStart(5,'0')}`}]:[]};
   })
 }
 function documents(id:string,number:string,name:string,seqs:Sequence[]):Folder{
-  let n=0;const file=(name:string,type:string,by='Tasha Greene',modified='Nov 18',size='1.2 MB'):DocFile=>({id:`${id}-doc${n++}`,name,type,size,modified,by});
+  let n=0;const file=(name:string,type:string,by='Tasha Greene',modified='Nov 18',size='1.2 MB'):DocFile=>({id:`${id}-doc${n++}`,name,type,size,modified:liveSeed(modified),by});
   const folder=(name:string,folders:Folder[]=[],files:DocFile[]=[]):Folder=>({id:`${id}-f${n++}`,name,folders,files});
   return folder(`${number} ${name}`,[
     folder('01 Contract',[],[file(`${number} Subcontract Agreement.pdf`,'pdf'),file(`${number} Schedule of Values.xlsx`,'xlsx')]),
@@ -48,15 +50,8 @@ function documents(id:string,number:string,name:string,seqs:Sequence[]):Folder{
     folder('07 Correspondence',[],[file('RE Sequence release dates.msg','msg','Tasha Greene','Nov 19','88 KB')]),
   ])
 }
-function drawings(id:string,seqs:Sequence[]):Drawing[]{
-  const out:Drawing[]=[
-    {id:`${id}-d1`,number:'A-401',title:'Exterior elevations, north and south',discipline:'Architectural',revision:2,set:'IFC set',drawingDate:'2026-06-12',received:'2026-06-20',status:'Current'},
-    {id:`${id}-d2`,number:'A-501',title:'Wall sections',discipline:'Architectural',revision:3,set:'IFC set',drawingDate:'2026-06-12',received:'2026-06-20',status:'Current'},
-    {id:`${id}-d3`,number:'A-401',title:'Exterior elevations, north and south',discipline:'Architectural',revision:1,set:'Permit set',drawingDate:'2026-03-02',received:'2026-03-10',status:'Superseded'},
-  ];
-  seqs.slice(0,5).forEach((s,i)=>out.push({id:`${id}-sd${i}`,number:`SD-${200+i*10}`,title:`Elevation ${s.name}, ${s.area}`,discipline:'Shop drawings',revision:s.status==='Not released'?0:2,set:'Shop drawings Rev 2',drawingDate:'2026-09-18',received:'2026-09-22',status:s.status==='Not released'?'Revise and resubmit':'Approved as noted'}));
-  return out;
-}
+/** The standard job folders (same as Teams), empty, for a project made in the portal. */
+export function blankDocuments(id:string,number:string,name:string):Folder{let n=0;const f=(nm:string,folders:Folder[]=[]):Folder=>({id:`${id}-f${n++}`,name:nm,folders,files:[]});return f(`${number} ${name}`,[f('01 Contract'),f('02 Submittals'),f('03 Shop Drawings'),f('04 Takeoffs & Fab Sheets'),f('05 Packing Lists'),f('06 Photos',[f('Shop'),f('Jobsite')]),f('07 Correspondence')])}
 function directory(id:string,gc:string,architect:string,owner:string){
   const companies:Company[]=[{id:`${id}-c1`,name:'First Choice Glass',trade:'Glazing subcontractor',address:'Charlotte, NC',phone:'(704) 555-0100',people:3},{id:`${id}-c2`,name:gc,trade:'General contractor',address:'Project city',phone:'(704) 555-0140',people:2},{id:`${id}-c3`,name:architect,trade:'Architect',address:'Charlotte, NC',phone:'(704) 555-0182',people:1},{id:`${id}-c4`,name:owner,trade:'Owner',address:'Project city',phone:'(803) 555-0119',people:1}];
   const contacts:Contact[]=[...basePeople.slice(0,3).map((p,i)=>({id:`${id}-p${i}`,name:p.name,initials:p.name.split(' ').map(x=>x[0]).join('').slice(0,2),company:'First Choice Glass',title:i?'Shop lead':'Documentation admin',email:`${p.name.split(' ')[0].toLowerCase()}@firstchoiceglass.example`,phone:`(704) 555-01${10+i}`,permission:i?'Standard':'Admin'})),{id:`${id}-x1`,name:'James Mitchell',initials:'JM',company:gc,title:'Project manager',email:'jmitchell@gc.example',phone:'(704) 555-0150',permission:'Read only'}];
@@ -64,6 +59,13 @@ function directory(id:string,gc:string,architect:string,owner:string){
 }
 export const seedProjects:Project[]=baseJobs.filter(j=>details[j.id]).map(j=>{
   const d=details[j.id],seqs=sequences(j.id,j.id==='j2'?7:j.id==='j7'?9:5,d[4]),dir=directory(j.id,j.gc,d[1],d[2]);
-  return {id:j.id,number:j.number,name:j.name,gc:j.gc,color:j.color,pm:j.id==='j3'?'Cameron':'Tasha Greene',stage:stages[j.id],address:d[0],architect:d[1],owner:d[2],contractValue:d[3],start:d[4],finish:addDays(d[4],240),systems:d[5],sequencesList:seqs,documents:documents(j.id,j.number,j.name,seqs),drawings:drawings(j.id,seqs),...dir};
+  return {id:j.id,number:j.number,name:j.name,gc:j.gc,color:j.color,pm:j.id==='j3'?'Cameron':'Tasha Greene',stage:stages[j.id],address:d[0],architect:d[1],owner:d[2],contractValue:d[3],start:d[4],finish:addDays(d[4],240),systems:d[5],sequencesList:seqs,documents:documents(j.id,j.number,j.name,seqs),...dir};
 });
+/** Every project: the built-in ones plus the ones created in the portal, with saved field and sequence edits. */
+export function allProjects():Project[]{
+  const read=<T,>(k:string,f:T):T=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
+  const deleted=new Set(read<string[]>('projects.deleted.v1',[]));
+  return [...seedProjects,...read<Project[]>('projects.extra.v1',[])].filter(p=>!deleted.has(p.id)).map(p=>{const e=read<{fields?:Partial<Project>;sequences?:Sequence[]}>(`projects.record.${p.id}`,{});return {...p,...e.fields,sequencesList:e.sequences||p.sequencesList}});
+}
+export const projectOf=(id:string)=>allProjects().find(p=>p.id===id);
 export const releaseStatuses:ReleaseStatus[]=['Not released','Fab sheets in review','Released','In production','Shipped','Installed'];
